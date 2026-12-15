@@ -60,6 +60,9 @@ interface WorkspaceRepository {
     /** Emits when committed outbox batch count changes, including after process restart. */
     fun observePendingBatchCount(): Flow<Int>
 
+    /** Null until a real server acceptance has been committed to the local database. */
+    fun observeLastConfirmedRevision(): Flow<Long?>
+
     suspend fun acknowledgeBatches(batches: List<OutboxBatchIdentity>)
 }
 
