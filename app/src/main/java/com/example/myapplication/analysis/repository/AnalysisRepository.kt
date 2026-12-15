@@ -16,7 +16,14 @@ private data class ProblemDetails(
     val acceptedRevision: Long? = null
 )
 
-class AnalysisRepository(private val api: AnalysisApi) {
+/**
+ * Error details are opt-in so JVM tests and release callers do not accidentally log
+ * handwriting, session IDs, or network request bodies.
+ */
+class AnalysisRepository(
+    private val api: AnalysisApi,
+    private val transportDiagnostic: (String) -> Unit = {}
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun analyze(studentWork: StudentWork): SyncResult {
@@ -25,11 +32,13 @@ class AnalysisRepository(private val api: AnalysisApi) {
 
     suspend fun analyze(request: AnalysisRequestPayload): SyncResult {
         return try {
+            transportDiagnostic("attempting revision ${request.revision}")
             val response = api.check(request)
             if (response.status == "accepted" &&
                 response.acceptedRevision >= request.revision
             ) {
                 // A newer server revision does not authorize acknowledging newer local edits.
+                transportDiagnostic("accepted revision ${request.revision}")
                 SyncResult.Success(request.revision)
             } else {
                 SyncResult.UnexpectedFailure
@@ -37,10 +46,19 @@ class AnalysisRepository(private val api: AnalysisApi) {
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: HttpException) {
+            transportDiagnostic("HTTP response ${exception.code()} for revision ${request.revision}")
             mapHttpError(exception)
         } catch (exception: IOException) {
+            // Only a debug-only caller provides a logger. No body or session identifier.
+            transportDiagnostic(
+                "revision ${request.revision} transport ${exception.javaClass.simpleName}: " +
+                    exception.message.orEmpty()
+            )
             SyncResult.TemporaryFailure
         } catch (exception: Exception) {
+            transportDiagnostic(
+                "revision ${request.revision} unexpected ${exception.javaClass.simpleName}"
+            )
             SyncResult.UnexpectedFailure
         }
     }
