@@ -46,6 +46,7 @@ fun MathWorkspaceScreen(
     val workspaceState = viewModel.workspaceState
     val remoteSyncState = viewModel.remoteSyncState
     val foregroundStatus = foregroundSync?.status?.collectAsState()?.value
+    val lastConfirmedRevision = foregroundSync?.lastConfirmedRevision?.collectAsState()?.value
     val snapshot = when (workspaceState) {
         WorkspaceUiState.Loading -> null
         is WorkspaceUiState.Ready -> workspaceState.snapshot
@@ -107,6 +108,15 @@ fun MathWorkspaceScreen(
             }
         )
         Text(if (foregroundStatus != null) foregroundSyncMessage(foregroundStatus) else remoteSyncMessage(remoteSyncState))
+        if (foregroundSync != null) {
+            Text(
+                if (lastConfirmedRevision == null) {
+                    "Server-confirmed revision: unknown (not verified)"
+                } else {
+                    "Server-confirmed revision: $lastConfirmedRevision"
+                }
+            )
+        }
         if (workspaceState is WorkspaceUiState.LocalSaveError) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
