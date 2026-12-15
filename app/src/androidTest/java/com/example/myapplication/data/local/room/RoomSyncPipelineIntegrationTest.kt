@@ -61,7 +61,7 @@ class RoomSyncPipelineIntegrationTest {
                     pressure = 0.7f
                 )
             }
-            repository.addStrokes(listOf(Stroke(InkBrushes.defaultPen, inputs))) // revision 1
+            repository.addStrokes(listOf(Stroke(brush = InkBrushes.defaultPen, inputs = inputs))) // revision 1
             repository.clear() // revision 2, clears the persisted stroke
             assertEquals(listOf(1L, 2L), repository.readPendingBatches().map { it.identity.revision })
 
