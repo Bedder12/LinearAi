@@ -194,6 +194,8 @@ class ForegroundSyncCoordinatorTest {
         }
 
         override fun observePendingBatchCount(): Flow<Int> = pendingCount
+        private val lastConfirmed = MutableStateFlow<Long?>(null)
+        override fun observeLastConfirmedRevision(): Flow<Long?> = lastConfirmed
         override suspend fun readPendingBatches(): List<StoredOutboxBatch> =
             batches.sortedBy { it.identity.revision }.toList()
 
@@ -204,6 +206,7 @@ class ForegroundSyncCoordinatorTest {
                 this.batches.removeAt(index)
                 acknowledged += identity.revision
             }
+            lastConfirmed.value = batches.lastOrNull()?.revision ?: lastConfirmed.value
             pendingCount.value = this.batches.size
         }
 
