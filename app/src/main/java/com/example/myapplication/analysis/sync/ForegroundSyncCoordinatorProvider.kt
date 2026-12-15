@@ -1,5 +1,6 @@
 package com.example.myapplication.analysis.sync
 
+import android.util.Log
 import com.example.myapplication.analysis.network.AnalysisNetwork
 import com.example.myapplication.analysis.repository.AnalysisRepository
 import com.example.myapplication.domain.persistence.WorkspaceRepository
@@ -15,7 +16,13 @@ object ForegroundSyncCoordinatorProvider {
     fun get(repository: WorkspaceRepository): ForegroundSyncCoordinator =
         instance ?: synchronized(this) {
             instance ?: run {
-                val sender = OutboxV1Sender(AnalysisRepository(AnalysisNetwork.api))
+                // This provider is instantiated only for debuggable builds by MainActivity.
+                // Keep log content to revision numbers, HTTP status, and exception diagnostics.
+                val sender = OutboxV1Sender(
+                    AnalysisRepository(AnalysisNetwork.api) { diagnostic ->
+                        Log.w("LinearAiSync", diagnostic)
+                    }
+                )
                 ForegroundSyncCoordinator(
                     repository = repository,
                     send = sender::send,
