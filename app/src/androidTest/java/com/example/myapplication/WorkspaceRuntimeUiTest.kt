@@ -57,6 +57,27 @@ class WorkspaceRuntimeUiTest {
     }
 
     @Test
+    fun appRouteOpensThePersistedDocumentWithoutAddingARevision() {
+        val before = loadSnapshot()
+        composeRule.setContent { AppRoot(repository) }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText("Saved on this device")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Eraser").performClick()
+        composeRule.onNodeWithText("Eraser").assertIsSelected()
+        composeRule.waitForIdle()
+
+        val after = loadSnapshot()
+        assertEquals(before.documentId, after.documentId)
+        assertEquals(before.workSessionId, after.workSessionId)
+        assertEquals(before.revision, after.revision)
+        assertEquals(before.strokes.map { it.id }, after.strokes.map { it.id })
+        assertTrue(runBlocking(Dispatchers.IO) { repository.readPendingBatches() }.isEmpty())
+    }
+
+    @Test
     fun drawingErasingClearingAndCheckAvailabilityUseDurableWorkspaceState() {
         composeRule.setContent {
             MathWorkspaceScreen(factory)
