@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import com.example.myapplication.ink.InkSurface
 import com.example.myapplication.ink.InkTool
 import com.example.myapplication.ui.workspace.MathWorkspaceViewModel
 import com.example.myapplication.ui.workspace.MathWorkspaceViewModelFactory
+import com.example.myapplication.ui.workspace.WorkspaceLayoutPolicy
 import com.example.myapplication.ui.workspace.RemoteSyncState
 import com.example.myapplication.ui.workspace.WorkspaceUiState
 
@@ -58,7 +60,7 @@ fun MathWorkspaceScreen(
     if (snapshot == null) {
         val errorState = workspaceState as? WorkspaceUiState.LocalSaveError
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -84,7 +86,7 @@ fun MathWorkspaceScreen(
     }
 
     val isSaveError = workspaceState is WorkspaceUiState.LocalSaveError
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -131,7 +133,7 @@ fun MathWorkspaceScreen(
         }
 
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            val wideLayout = maxWidth >= 720.dp
+            val wideLayout = WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value)
             if (wideLayout) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     WorkspacePageSidebar(
@@ -149,21 +151,16 @@ fun MathWorkspaceScreen(
                     )
                 }
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    WorkspacePageSidebar(
-                        expanded = pagesExpanded,
-                        onToggle = { pagesExpanded = !pagesExpanded },
-                        compact = true,
-                    )
-                    InkSurface(
-                        document = InkDocument(snapshot.strokes),
-                        selectedTool = viewModel.selectedTool,
-                        onStrokesAdded = viewModel::addStrokes,
-                        onStrokesRemoved = viewModel::removeStrokes,
-                        interactionEnabled = !isSaveError,
-                        modifier = Modifier.weight(1f).testTag("ink-surface"),
-                    )
-                }
+                // Compact/medium windows prioritize the existing single-page canvas.
+                // Do not show a placeholder page rail until S08 adds real navigation.
+                InkSurface(
+                    document = InkDocument(snapshot.strokes),
+                    selectedTool = viewModel.selectedTool,
+                    onStrokesAdded = viewModel::addStrokes,
+                    onStrokesRemoved = viewModel::removeStrokes,
+                    interactionEnabled = !isSaveError,
+                    modifier = Modifier.fillMaxSize().testTag("ink-surface"),
+                )
             }
         }
     }
