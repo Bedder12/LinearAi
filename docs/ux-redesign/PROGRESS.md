@@ -21,3 +21,12 @@
 | S03-B — Runtime integration and process-death recovery | Implemented and process-death validated on `feat/s03b-runtime-persistence`; PR pending | [S03-B handoff](research/architecture/S03-B-runtime-integration.md). The live workspace now loads and mutates through the Room repository; local save/error and pending-outbox status are distinct. Separate seed and recovery instrumentations passed across a verified force-stop/relaunch (PID 5663 to 5721). Full direct API 35 instrumentation passed 31 tests; build, JVM tests, instrumentation compilation, and lint passed. The managed-device task could not start its emulator and therefore ran 0 tests. Backup/restore policy, sync dispatch, and recovery UX remain open. |
 
 S03 as a whole remains in progress; completion of S03-B's process-death gate does not imply later S03 slices are implemented. S00 is intentionally not marked complete. S01 is complete only as a design/planning baseline; it does not resolve S00's technical/E2E blockers or indicate that planned features exist. S02 is complete only as an architecture handoff; proposed/provisional decisions are not implementation or runtime validation. PostgreSQL/E2E, exact eraser tracing, and physical stylus verification remain open.
+
+
+### December 2026 continuation (append-only; supersedes stale 2026-11-19 implementation status)
+
+- **S03:** Local Room repository/outbox and process-death evidence recorded in S03 implementation notes; core persistence implemented. Backup/restore policy remains open.
+- **S04:** Foreground sync, exact acknowledgment checkpoint, and instrumentation/HTTP/PostgreSQL test scaffolding implemented in merged PRs #23–#27. On 2026-12-15, user-observed Android log shows sequential acceptance through revision 46 and PostgreSQL `work_sessions.accepted_revision = 46` for the tested session. True live lost-response, conflict-recovery, process-death-during-upload and final UI checkpoint gate are **deferred by user**; never mark S04 recovery complete.
+- **S06-A:** Adaptive available-width rules and safe-drawing padding landed in merged PR #28; Android CI green. Visual/device checks still open.
+- **S06-B:** Typed single anchored-document route owner and document-keyed workspace ViewModel proposed in PR #29; pending CI and review. This does not constitute Home/Library, NavHost/back-stack, multi-document CRUD, or S06 completion.
+- **Next:** Verify S06-B runtime route/lifecycle behavior; then continue S06 scoped navigation/adaptive accessibility work, before S07. S04 recovery remains on hold until revisited.
