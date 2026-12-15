@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -312,6 +313,8 @@ class RoomWorkspaceRepositoryTest {
         val pending = repository.readPendingBatches()
         assertEquals(1, pending.size)
         assertEquals(2L, pending.single().identity.revision)
+        assertEquals(1L, database.workspaceDao()
+            .getDocument(repository.loadWorkspace()!!.documentId)!!.lastConfirmedServerRevision)
     }
 
     @Test
@@ -328,6 +331,44 @@ class RoomWorkspaceRepositoryTest {
         }
 
         assertEquals(batches, repository.readPendingBatches())
+        assertNull(database.workspaceDao()
+            .getDocument(repository.loadWorkspace()!!.documentId)!!.lastConfirmedServerRevision)
+    }
+
+    @Test
+    fun serverConfirmationSurvivesDatabaseReopenAndNewerEditsRemainPending() = runBlocking {
+        val firstSnapshot = repository.addStrokes(
+            listOf(trackedStrokeInput(1f, InputToolType.STYLUS))
+        )
+        val first = repository.readPendingBatches().single()
+        assertNull(database.workspaceDao()
+            .getDocument(firstSnapshot.documentId)!!.lastConfirmedServerRevision)
+
+        repository.acknowledgeBatches(listOf(first.identity))
+        repository.addStrokes(listOf(trackedStrokeInput(30f, InputToolType.STYLUS)))
+        closeAndReopen()
+
+        val restored = repository.createOrLoadWorkspace()
+        assertEquals(firstSnapshot.documentId, restored.documentId)
+        assertEquals(2L, restored.revision)
+        assertEquals(2, restored.strokes.size)
+        assertEquals(1L, database.workspaceDao()
+            .getDocument(restored.documentId)!!.lastConfirmedServerRevision)
+        assertEquals(listOf(2L), repository.readPendingBatches().map { it.identity.revision })
+    }
+
+    @Test
+    fun anOutOfOrderAcknowledgmentCannotAdvanceTheCheckpoint() = runBlocking {
+        repository.addStrokes(listOf(trackedStrokeInput(1f, InputToolType.STYLUS)))
+        repository.addStrokes(listOf(trackedStrokeInput(30f, InputToolType.STYLUS)))
+        val batches = repository.readPendingBatches()
+        assertThrows(InvalidOutboxAcknowledgmentException::class.java) {
+            runBlocking { repository.acknowledgeBatches(listOf(batches[1].identity)) }
+        }
+
+        assertEquals(batches, repository.readPendingBatches())
+        assertNull(database.workspaceDao()
+            .getDocument(repository.loadWorkspace()!!.documentId)!!.lastConfirmedServerRevision)
     }
 
     @Test
@@ -370,9 +411,9 @@ class RoomWorkspaceRepositoryTest {
     }
 
     @Test
-    fun schemaVersionIsExportedAndDatabaseUsesVersionOne() = runBlocking {
+    fun schemaVersionIsExportedAndDatabaseUsesVersionTwo() = runBlocking {
         val schemaPath =
-            "com.example.myapplication.data.local.room.LocalWorkspaceDatabase/1.json"
+            "com.example.myapplication.data.local.room.LocalWorkspaceDatabase/2.json"
         val testContext = InstrumentationRegistry.getInstrumentation().context
         val schema = testContext.assets.open(schemaPath).bufferedReader().use { it.readText() }
         val databaseVersion = JSONObject(schema).getJSONObject("database").getInt("version")
