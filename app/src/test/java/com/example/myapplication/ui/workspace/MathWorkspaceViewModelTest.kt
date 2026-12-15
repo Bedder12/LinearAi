@@ -221,6 +221,8 @@ class MathWorkspaceViewModelTest {
 
         override fun observePendingBatchCount(): Flow<Int> = flowOf(batches.size)
 
+        override fun observeLastConfirmedRevision(): Flow<Long?> = flowOf(null)
+
         override suspend fun acknowledgeBatches(batches: List<OutboxBatchIdentity>) {
             acknowledgmentCount++
         }

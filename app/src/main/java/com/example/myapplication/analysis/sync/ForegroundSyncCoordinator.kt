@@ -12,6 +12,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -58,6 +60,10 @@ class ForegroundSyncCoordinator(
     private var worker: Job? = null
     private val _status = MutableStateFlow<ForegroundSyncStatus>(ForegroundSyncStatus.Stopped)
     val status: StateFlow<ForegroundSyncStatus> = _status.asStateFlow()
+
+    /** Null is an honest unknown, including after upgrading a pre-checkpoint database. */
+    val lastConfirmedRevision: StateFlow<Long?> = repository.observeLastConfirmedRevision()
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     @Synchronized
     fun start() {

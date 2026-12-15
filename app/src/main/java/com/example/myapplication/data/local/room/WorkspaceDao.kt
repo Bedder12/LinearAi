@@ -39,6 +39,19 @@ internal interface WorkspaceDao {
         nextRevision: Long
     ): Int
 
+    /** No row/NULL means confirmation is unknown, even if the outbox is empty. */
+    @Query(
+        "SELECT lastConfirmedServerRevision FROM documents " +
+            "WHERE documentId = (SELECT documentId FROM workspace_anchor WHERE id = 1)"
+    )
+    fun observeLastConfirmedRevision(): Flow<Long?>
+
+    @Query(
+        "UPDATE documents SET lastConfirmedServerRevision = :revision " +
+            "WHERE workSessionId = :workSessionId"
+    )
+    suspend fun setLastConfirmedRevision(workSessionId: String, revision: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPage(page: PageEntity)
 
