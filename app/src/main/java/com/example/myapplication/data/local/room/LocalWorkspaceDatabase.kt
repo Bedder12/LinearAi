@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -21,7 +23,14 @@ internal abstract class LocalWorkspaceDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /** Preserve every existing stroke and pending outbox batch during the v1 -> v2 upgrade. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN lastConfirmedServerRevision INTEGER")
+            }
+        }
         const val DATABASE_NAME = "linear-ai-workspace.db"
 
         fun open(context: Context): LocalWorkspaceDatabase =
@@ -29,14 +38,14 @@ internal abstract class LocalWorkspaceDatabase : RoomDatabase() {
                 context.applicationContext,
                 LocalWorkspaceDatabase::class.java,
                 DATABASE_NAME
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
 
         fun openForTest(context: Context, name: String): LocalWorkspaceDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 LocalWorkspaceDatabase::class.java,
                 name
-            ).allowMainThreadQueries().build()
+            ).addMigrations(MIGRATION_1_2).allowMainThreadQueries().build()
     }
 }
 
