@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 internal interface WorkspaceDao {
@@ -73,6 +74,10 @@ internal interface WorkspaceDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertOutboxEvents(events: List<OutboxEventEntity>)
+
+    // Current runtime has one active document/work-session; multi-document filtering is deferred.
+    @Query("SELECT COUNT(*) FROM outbox_batches")
+    fun observePendingBatchCount(): Flow<Int>
 
     @Query("SELECT * FROM outbox_batches WHERE workSessionId = :workSessionId ORDER BY revision")
     suspend fun getOutboxBatches(workSessionId: String): List<OutboxBatchEntity>
