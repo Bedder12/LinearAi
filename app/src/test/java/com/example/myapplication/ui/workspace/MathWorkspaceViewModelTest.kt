@@ -1,7 +1,9 @@
 package com.example.myapplication.ui.workspace
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.ink.strokes.Stroke
 import com.example.myapplication.domain.TrackedStroke
+import com.example.myapplication.ink.InkTool
 import com.example.myapplication.domain.persistence.OutboxBatchIdentity
 import com.example.myapplication.domain.persistence.StoredOutboxBatch
 import com.example.myapplication.domain.persistence.StoredOutboxEvent
@@ -139,6 +141,65 @@ class MathWorkspaceViewModelTest {
             assertEquals(RemoteSyncState.Pending(1), viewModel.remoteSyncState)
             assertEquals(1, repository.readPendingBatches().size)
             assertEquals(0, repository.acknowledgmentCount)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+
+    @Test
+    fun mismatchedRouteNeverOpensOrMutatesTheAnchoredDocument() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeWorkspaceRepository()
+            val viewModel = MathWorkspaceViewModel(repository, expectedDocumentId = "different-id")
+            advanceUntilIdle()
+
+            val state = viewModel.workspaceState as WorkspaceUiState.LocalSaveError
+            assertEquals(null, state.snapshot)
+            assertEquals(0L, repository.snapshot.revision)
+            viewModel.clear()
+            advanceUntilIdle()
+            assertTrue(repository.operations.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun matchingRouteOpensSavedDocumentWithoutCreatingRevision() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeWorkspaceRepository()
+            val viewModel = MathWorkspaceViewModel(repository, expectedDocumentId = "document")
+            advanceUntilIdle()
+
+            assertEquals("document", (viewModel.workspaceState as WorkspaceUiState.Ready).snapshot.documentId)
+            assertEquals(0L, repository.snapshot.revision)
+            assertTrue(repository.operations.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun penSelectionRestoresFromSavedStateWithoutWritingToRepository() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = FakeWorkspaceRepository()
+            val savedState = SavedStateHandle()
+            val original = MathWorkspaceViewModel(repository, savedStateHandle = savedState)
+            advanceUntilIdle()
+            original.selectTool(InkTool.ERASER)
+
+            assertEquals("ERASER", savedState.get<String>("selectedTool"))
+            val restoredState = SavedStateHandle(mapOf("selectedTool" to "ERASER"))
+            val restored = MathWorkspaceViewModel(repository, savedStateHandle = restoredState)
+            advanceUntilIdle()
+
+            assertEquals(InkTool.ERASER, restored.selectedTool)
+            assertEquals(0L, repository.snapshot.revision)
+            assertTrue(repository.operations.isEmpty())
         } finally {
             Dispatchers.resetMain()
         }
