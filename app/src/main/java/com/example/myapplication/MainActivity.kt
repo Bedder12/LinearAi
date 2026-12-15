@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.example.myapplication.analysis.sync.ForegroundSyncCoordinatorProvider
 import com.example.myapplication.data.local.room.WorkspaceRepositoryProvider
-import com.example.myapplication.ui.workspace.MathWorkspaceViewModelFactory
 
 class MainActivity : ComponentActivity() {
     private val workspaceRepository by lazy {
@@ -24,9 +23,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val viewModelFactory = MathWorkspaceViewModelFactory(workspaceRepository)
         setContent {
-            MathWorkspaceScreen(viewModelFactory, foregroundSync)
+            AppRoot(workspaceRepository, foregroundSync)
         }
     }
 

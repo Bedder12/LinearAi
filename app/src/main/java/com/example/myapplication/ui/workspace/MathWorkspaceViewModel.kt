@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.ink.strokes.Stroke
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.myapplication.domain.TrackedStroke
@@ -37,7 +38,9 @@ sealed interface RemoteSyncState {
 }
 
 class MathWorkspaceViewModel(
-    private val workspaceRepository: WorkspaceRepository
+    private val workspaceRepository: WorkspaceRepository,
+    private val expectedDocumentId: String? = null,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
     private val queuedEdits = ArrayDeque<WorkspaceEdit>()
     private var committedSnapshot: WorkspaceSnapshot? = null
@@ -49,7 +52,11 @@ class MathWorkspaceViewModel(
     var remoteSyncState by mutableStateOf<RemoteSyncState>(RemoteSyncState.Checking)
         private set
 
-    var selectedTool by mutableStateOf(InkTool.PEN)
+    var selectedTool by mutableStateOf(
+        savedStateHandle.get<String>("selectedTool")
+            ?.let { name -> InkTool.entries.firstOrNull { it.name == name } }
+            ?: InkTool.PEN
+    )
         private set
 
     init {
@@ -58,6 +65,7 @@ class MathWorkspaceViewModel(
 
     fun selectTool(tool: InkTool) {
         selectedTool = tool
+        savedStateHandle["selectedTool"] = tool.name
     }
 
     fun addStrokes(strokes: Collection<Stroke>) {
@@ -90,6 +98,11 @@ class MathWorkspaceViewModel(
         viewModelScope.launch {
             try {
                 val snapshot = workspaceRepository.createOrLoadWorkspace()
+                if (expectedDocumentId != null && snapshot.documentId != expectedDocumentId) {
+                    throw WorkspaceRepositoryException(
+                        "The requested document is not the active local document."
+                    )
+                }
                 committedSnapshot = snapshot
                 workspaceState = WorkspaceUiState.Ready(snapshot)
                 refreshRemoteSyncState(snapshot.revision)
