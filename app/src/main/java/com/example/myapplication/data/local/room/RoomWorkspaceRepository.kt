@@ -206,7 +206,7 @@ internal class RoomWorkspaceRepository(
                     identity.revision > document.revision ||
                     index >= pending.size ||
                     pending[index].revision != identity.revision ||
-                    (lastConfirmed != null && identity.revision != lastConfirmed + 1)
+                    (lastConfirmed?.let { identity.revision != it + 1 } == true)
                 ) {
                     throw InvalidOutboxAcknowledgmentException(
                         "Acknowledgment is not a valid next revision for this work session"
@@ -230,12 +230,12 @@ internal class RoomWorkspaceRepository(
             }
 
             // The exact-batch deletion and the server-confirmed watermark commit atomically.
-            if (lastConfirmed != null &&
-                dao.setLastConfirmedRevision(document.workSessionId, lastConfirmed) != 1
-            ) {
-                throw InvalidOutboxAcknowledgmentException(
-                    "The server confirmation checkpoint could not be committed"
-                )
+            lastConfirmed?.let { revision ->
+                if (dao.setLastConfirmedRevision(document.workSessionId, revision) != 1) {
+                    throw InvalidOutboxAcknowledgmentException(
+                        "The server confirmation checkpoint could not be committed"
+                    )
+                }
             }
         }
     }
