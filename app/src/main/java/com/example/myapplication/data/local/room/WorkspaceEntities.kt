@@ -16,7 +16,9 @@ internal data class DocumentEntity(
     val formatVersion: Int,
     val coordinateProfileId: String,
     val coordinateProfileVersion: Int,
-    val coordinateUnit: String
+    val coordinateUnit: String,
+    /** Null for old databases until a successful server response has been durably recorded. */
+    val lastConfirmedServerRevision: Long? = null
 )
 
 @Entity(
