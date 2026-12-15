@@ -161,6 +161,8 @@ internal class RoomWorkspaceRepository(
 
     override fun observePendingBatchCount(): Flow<Int> = dao.observePendingBatchCount()
 
+    override fun observeLastConfirmedRevision(): Flow<Long?> = dao.observeLastConfirmedRevision()
+
     override suspend fun readPendingBatches(): List<StoredOutboxBatch> =
         databaseTransaction {
             val anchor = dao.getAnchor() ?: return@databaseTransaction emptyList()
@@ -188,7 +190,28 @@ internal class RoomWorkspaceRepository(
             "Acknowledgment contains duplicate batch identities"
         }
         databaseTransaction {
-            batches.forEach { identity ->
+            val (document, _) = getWorkspaceRows()
+            val pending = dao.getOutboxBatches(document.workSessionId)
+            if (pending.isEmpty() || pending.first().revision != batches.first().revision) {
+                throw InvalidOutboxAcknowledgmentException(
+                    "Acknowledgment does not start with the oldest pending revision"
+                )
+            }
+
+            // Existing v1 databases cannot reconstruct already-deleted acknowledged batches.
+            // Their initial watermark is deliberately unknown until a fresh exact acknowledgment.
+            var lastConfirmed = document.lastConfirmedServerRevision
+            batches.forEachIndexed { index, identity ->
+                if (identity.workSessionId != document.workSessionId ||
+                    identity.revision > document.revision ||
+                    index >= pending.size ||
+                    pending[index].revision != identity.revision ||
+                    (lastConfirmed != null && identity.revision != lastConfirmed + 1)
+                ) {
+                    throw InvalidOutboxAcknowledgmentException(
+                        "Acknowledgment is not a valid next revision for this work session"
+                    )
+                }
                 val batch = dao.getOutboxBatch(identity.workSessionId, identity.revision)
                     ?: throw InvalidOutboxAcknowledgmentException("Acknowledged batch no longer exists")
                 val events = dao.getOutboxEvents(identity.workSessionId, identity.revision)
@@ -199,8 +222,20 @@ internal class RoomWorkspaceRepository(
                     )
                 }
                 if (dao.deleteOutboxBatch(identity.workSessionId, identity.revision) != 1) {
-                    throw InvalidOutboxAcknowledgmentException("Committed batch could not be acknowledged")
+                    throw InvalidOutboxAcknowledgmentException(
+                        "Committed batch could not be acknowledged"
+                    )
                 }
+                lastConfirmed = identity.revision
+            }
+
+            // The exact-batch deletion and the server-confirmed watermark commit atomically.
+            if (lastConfirmed != null &&
+                dao.setLastConfirmedRevision(document.workSessionId, lastConfirmed) != 1
+            ) {
+                throw InvalidOutboxAcknowledgmentException(
+                    "The server confirmation checkpoint could not be committed"
+                )
             }
         }
     }
