@@ -42,9 +42,14 @@ import com.example.myapplication.ui.workspace.WorkspaceUiState
 @Composable
 fun MathWorkspaceScreen(
     viewModelFactory: MathWorkspaceViewModelFactory,
-    foregroundSync: ForegroundSyncCoordinator? = null
+    foregroundSync: ForegroundSyncCoordinator? = null,
+    documentId: String? = null
 ) {
-    val viewModel: MathWorkspaceViewModel = viewModel(factory = viewModelFactory)
+    // A stable ViewModel key ensures that future route changes never reuse another document's UI state.
+    val viewModel: MathWorkspaceViewModel = viewModel(
+        key = documentId?.let { "workspace:$it" },
+        factory = viewModelFactory
+    )
     val workspaceState = viewModel.workspaceState
     val remoteSyncState = viewModel.remoteSyncState
     val foregroundStatus = foregroundSync?.status?.collectAsState()?.value
