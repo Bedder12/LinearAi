@@ -53,10 +53,3 @@ jobs:
 
       - name: Run lint
         run: ./gradlew lintDebug
-
-      # Temporary step to retrieve the compiler-generated schema for version control.
-      - name: Print generated Room v2 schema
-        run: |
-          echo ROOM_SCHEMA_V2_BEGIN
-          cat app/schemas/com.example.myapplication.data.local.room.LocalWorkspaceDatabase/2.json
-          echo ROOM_SCHEMA_V2_END
