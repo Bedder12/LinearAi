@@ -1,5 +1,8 @@
 package com.example.myapplication.data.local.room
 
+import androidx.ink.brush.InputToolType
+import androidx.ink.strokes.MutableStrokeInputBatch
+import androidx.ink.strokes.Stroke
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.myapplication.analysis.network.AnalysisApi
@@ -9,6 +12,8 @@ import com.example.myapplication.analysis.sync.ForegroundSyncStatus
 import com.example.myapplication.analysis.sync.OutboxV1Sender
 import com.example.myapplication.analysis.transport.AnalysisRequestPayload
 import com.example.myapplication.analysis.transport.AnalysisResponsePayload
+import com.example.myapplication.analysis.transport.InkChangePayload
+import com.example.myapplication.ink.InkBrushes
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -40,8 +45,24 @@ class RoomSyncPipelineIntegrationTest {
         try {
             val repository = RoomWorkspaceRepository(database)
             val snapshot = repository.createOrLoadWorkspace()
-            repository.clear() // committed revision 1: document_cleared
-            repository.clear() // committed revision 2: document_cleared
+            val inputs = MutableStrokeInputBatch().apply {
+                add(
+                    type = InputToolType.STYLUS,
+                    x = 12f,
+                    y = 24f,
+                    elapsedTimeMillis = 0L,
+                    pressure = 0.6f
+                )
+                add(
+                    type = InputToolType.STYLUS,
+                    x = 18f,
+                    y = 32f,
+                    elapsedTimeMillis = 17L,
+                    pressure = 0.7f
+                )
+            }
+            repository.addStrokes(listOf(Stroke(InkBrushes.defaultPen, inputs))) // revision 1
+            repository.clear() // revision 2, clears the persisted stroke
             assertEquals(listOf(1L, 2L), repository.readPendingBatches().map { it.identity.revision })
 
             val requests = mutableListOf<AnalysisRequestPayload>()
@@ -75,6 +96,8 @@ class RoomSyncPipelineIntegrationTest {
             val sent = synchronized(requests) { requests.toList() }
             assertEquals(listOf(1L, 1L, 2L), sent.map { it.revision })
             assertEquals(sent[0], sent[1]) // exact same immutable outbox revision on retry
+            assertTrue(sent[0].changes.single().change is InkChangePayload.StrokeAdded)
+            assertTrue(sent[2].changes.single().change is InkChangePayload.DocumentCleared)
             assertEquals(snapshot.workSessionId, sent[0].workSessionId)
             assertTrue(repository.readPendingBatches().isEmpty())
 
