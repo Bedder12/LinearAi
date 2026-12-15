@@ -2,6 +2,7 @@ package com.example.myapplication.domain.persistence
 
 import androidx.ink.strokes.Stroke
 import com.example.myapplication.domain.TrackedStroke
+import kotlinx.coroutines.flow.Flow
 
 const val LEGACY_COORDINATE_PROFILE_ID = "legacy-raw-canvas-v1"
 const val LEGACY_COORDINATE_PROFILE_VERSION = 1
@@ -55,6 +56,9 @@ interface WorkspaceRepository {
     suspend fun clear(): WorkspaceSnapshot
 
     suspend fun readPendingBatches(): List<StoredOutboxBatch>
+
+    /** Emits when committed outbox batch count changes, including after process restart. */
+    fun observePendingBatchCount(): Flow<Int>
 
     suspend fun acknowledgeBatches(batches: List<OutboxBatchIdentity>)
 }
