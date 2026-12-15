@@ -24,6 +24,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 
 internal class RoomWorkspaceRepository(
@@ -157,6 +158,8 @@ internal class RoomWorkspaceRepository(
             loadSnapshot(document.documentId)
                 ?: throw WorkspacePersistenceException("Workspace disappeared during clear")
         }
+
+    override fun observePendingBatchCount(): Flow<Int> = dao.observePendingBatchCount()
 
     override suspend fun readPendingBatches(): List<StoredOutboxBatch> =
         databaseTransaction {

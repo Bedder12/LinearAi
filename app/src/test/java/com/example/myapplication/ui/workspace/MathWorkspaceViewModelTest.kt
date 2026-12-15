@@ -12,6 +12,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -216,6 +218,8 @@ class MathWorkspaceViewModelTest {
         }
 
         override suspend fun readPendingBatches(): List<StoredOutboxBatch> = batches.toList()
+
+        override fun observePendingBatchCount(): Flow<Int> = flowOf(batches.size)
 
         override suspend fun acknowledgeBatches(batches: List<OutboxBatchIdentity>) {
             acknowledgmentCount++

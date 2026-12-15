@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.myapplication.analysis.sync.ForegroundSyncCoordinator
+import com.example.myapplication.analysis.sync.ForegroundSyncStatus
 import com.example.myapplication.domain.InkDocument
 import com.example.myapplication.ink.InkSurface
 import com.example.myapplication.ink.InkTool
@@ -35,10 +38,14 @@ import com.example.myapplication.ui.workspace.RemoteSyncState
 import com.example.myapplication.ui.workspace.WorkspaceUiState
 
 @Composable
-fun MathWorkspaceScreen(viewModelFactory: MathWorkspaceViewModelFactory) {
+fun MathWorkspaceScreen(
+    viewModelFactory: MathWorkspaceViewModelFactory,
+    foregroundSync: ForegroundSyncCoordinator? = null
+) {
     val viewModel: MathWorkspaceViewModel = viewModel(factory = viewModelFactory)
     val workspaceState = viewModel.workspaceState
     val remoteSyncState = viewModel.remoteSyncState
+    val foregroundStatus = foregroundSync?.status?.collectAsState()?.value
     val snapshot = when (workspaceState) {
         WorkspaceUiState.Loading -> null
         is WorkspaceUiState.Ready -> workspaceState.snapshot
@@ -99,7 +106,7 @@ fun MathWorkspaceScreen(viewModelFactory: MathWorkspaceViewModelFactory) {
                     "Local save failed. The last committed drawing is shown."
             }
         )
-        Text(remoteSyncMessage(remoteSyncState))
+        Text(if (foregroundStatus != null) foregroundSyncMessage(foregroundStatus) else remoteSyncMessage(remoteSyncState))
         if (workspaceState is WorkspaceUiState.LocalSaveError) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -150,6 +157,20 @@ fun MathWorkspaceScreen(viewModelFactory: MathWorkspaceViewModelFactory) {
             }
         }
     }
+}
+
+private fun foregroundSyncMessage(state: ForegroundSyncStatus): String = when (state) {
+    ForegroundSyncStatus.Stopped -> "Foreground sync is stopped. Local saves are unaffected."
+    ForegroundSyncStatus.NoPendingChanges ->
+        "No pending uploads. Durable server confirmation is not yet tracked."
+    is ForegroundSyncStatus.Pending ->
+        "Pending remote synchronization: ${state.batchCount} batch(es)."
+    is ForegroundSyncStatus.Uploading ->
+        "Uploading revision ${state.revision} (${state.batchCount} pending batch(es))…"
+    is ForegroundSyncStatus.Retrying ->
+        "Upload of revision ${state.revision} failed temporarily; retry scheduled."
+    is ForegroundSyncStatus.Blocked ->
+        "Remote sync stopped: ${state.reason} Local work is preserved."
 }
 
 private fun remoteSyncMessage(state: RemoteSyncState): String =
