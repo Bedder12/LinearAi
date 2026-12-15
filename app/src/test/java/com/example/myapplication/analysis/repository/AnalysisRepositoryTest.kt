@@ -99,6 +99,36 @@ class AnalysisRepositoryTest {
         assertEquals(SyncResult.TemporaryFailure, AnalysisRepository(api).analyze(work()))
     }
 
+
+    @Test
+    fun diagnosticsExposeRetryCauseWithoutChangingIoFailureResult() = runTest {
+        val messages = mutableListOf<String>()
+        val api = object : AnalysisApi {
+            override suspend fun check(request: AnalysisRequestPayload): AnalysisResponsePayload {
+                throw IOException("connection refused")
+            }
+        }
+
+        val result = AnalysisRepository(api, messages::add).analyze(work())
+
+        assertEquals(SyncResult.TemporaryFailure, result)
+        assertEquals(2, messages.size)
+        assertEquals("attempting revision 7", messages.first())
+        assertEquals(
+            "revision 7 transport IOException: connection refused",
+            messages.last()
+        )
+    }
+
+    @Test
+    fun diagnosticsExposeHttpErrorCodeWithoutChangingRetryBehavior() = runTest {
+        val messages = mutableListOf<String>()
+        val result = AnalysisRepository(errorApi(503, "{}"), messages::add).analyze(work())
+
+        assertEquals(SyncResult.TemporaryFailure, result)
+        assertEquals("HTTP response 503 for revision 7", messages.last())
+    }
+
     private fun errorApi(status: Int, body: String): AnalysisApi =
         object : AnalysisApi {
             override suspend fun check(request: AnalysisRequestPayload): AnalysisResponsePayload {
