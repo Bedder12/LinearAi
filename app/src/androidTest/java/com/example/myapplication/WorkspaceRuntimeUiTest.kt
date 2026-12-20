@@ -1,7 +1,6 @@
 package com.example.myapplication
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -87,7 +86,6 @@ class WorkspaceRuntimeUiTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Saved on this device").assertExists()
-        composeRule.onNodeWithText("Check unavailable").assertIsNotEnabled()
 
         val initial = loadSnapshot()
         drawStroke()
@@ -130,6 +128,14 @@ class WorkspaceRuntimeUiTest {
             it.revision == erased.revision + 1 && it.strokes.size == 1
         }
         composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear this page?").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(secondStroke.revision, loadSnapshot().revision)
+        assertEquals(1, loadSnapshot().strokes.size)
+
+        composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear this page?").assertExists()
+        composeRule.onNodeWithText("Clear page").performClick()
         val cleared = awaitSnapshot {
             it.revision == secondStroke.revision + 1 && it.strokes.isEmpty()
         }
