@@ -136,7 +136,13 @@ fun MathWorkspaceScreen(
 
         Text("Local revision: ${snapshot.revision}")
         Text(localSaveMessage(workspaceState))
-        Text(if (foregroundStatus != null) foregroundSyncMessage(foregroundStatus) else remoteSyncMessage(remoteSyncState))
+        Text(
+            if (foregroundStatus != null) {
+                foregroundSyncMessage(foregroundStatus, lastConfirmedRevision)
+            } else {
+                remoteSyncMessage(remoteSyncState)
+            }
+        )
         if (foregroundSync != null) {
             Text(
                 if (lastConfirmedRevision == null) {
@@ -193,10 +199,16 @@ fun MathWorkspaceScreen(
     }
 }
 
-private fun foregroundSyncMessage(state: ForegroundSyncStatus): String = when (state) {
+internal fun foregroundSyncMessage(
+    state: ForegroundSyncStatus,
+    lastConfirmedRevision: Long?
+): String = when (state) {
     ForegroundSyncStatus.Stopped -> "Foreground sync is stopped. Local saves are unaffected."
-    ForegroundSyncStatus.NoPendingChanges ->
-        "No pending uploads. Durable server confirmation is not yet tracked."
+    ForegroundSyncStatus.NoPendingChanges -> if (lastConfirmedRevision == null) {
+        "No pending uploads. Server-confirmed revision: unknown (not verified)."
+    } else {
+        "No pending uploads. Last server-confirmed revision: $lastConfirmedRevision."
+    }
     is ForegroundSyncStatus.Pending ->
         "Pending remote synchronization: ${state.batchCount} batch(es)."
     is ForegroundSyncStatus.Uploading ->
@@ -204,7 +216,7 @@ private fun foregroundSyncMessage(state: ForegroundSyncStatus): String = when (s
     is ForegroundSyncStatus.Retrying ->
         "Upload of revision ${state.revision} failed temporarily; retry scheduled."
     is ForegroundSyncStatus.Blocked ->
-        "Remote sync stopped: ${state.reason} Local work is preserved."
+        "Remote sync stopped: ${state.reason.trimEnd('.')}. Local work is preserved."
 }
 
 private fun localSaveMessage(state: WorkspaceUiState): String = when (state) {
