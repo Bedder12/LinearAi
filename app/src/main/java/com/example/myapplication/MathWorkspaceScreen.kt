@@ -28,6 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.myapplication.analysis.sync.ForegroundSyncCoordinator
@@ -135,13 +138,17 @@ fun MathWorkspaceScreen(
         }
 
         Text("Local revision: ${snapshot.revision}")
-        Text(localSaveMessage(workspaceState))
+        Text(
+            localSaveMessage(workspaceState),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
         Text(
             if (foregroundStatus != null) {
                 foregroundSyncMessage(foregroundStatus, lastConfirmedRevision)
             } else {
                 remoteSyncMessage(remoteSyncState)
-            }
+            },
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
         if (foregroundSync != null) {
             Text(
@@ -149,7 +156,8 @@ fun MathWorkspaceScreen(
                     "Server-confirmed revision: unknown (not verified)"
                 } else {
                     "Server-confirmed revision: $lastConfirmedRevision"
-                }
+                },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
         if (workspaceState is WorkspaceUiState.LocalSaveError) {
@@ -158,7 +166,11 @@ fun MathWorkspaceScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(workspaceState.message, modifier = Modifier.weight(1f))
+                Text(
+                    workspaceState.message,
+                    modifier = Modifier.weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
                 Button(onClick = viewModel::retryLocalSave) {
                     Text(if (workspaceState.snapshot == null) "Retry loading" else "Retry save")
                 }

@@ -1,6 +1,10 @@
 package com.example.myapplication
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -76,6 +80,19 @@ class WorkspaceRuntimeUiTest {
         assertEquals(before.revision, after.revision)
         assertEquals(before.strokes.map { it.id }, after.strokes.map { it.id })
         assertTrue(runBlocking(Dispatchers.IO) { repository.readPendingBatches() }.isEmpty())
+    }
+
+    @Test
+    fun localSaveStatusIsAnnouncedAsAPoliteLiveRegion() {
+        composeRule.setContent { MathWorkspaceScreen(factory) }
+        waitForSaved()
+
+        composeRule.onNodeWithText("Saved on this device").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.LiveRegion,
+                LiveRegionMode.Polite
+            )
+        )
     }
 
     @Test
