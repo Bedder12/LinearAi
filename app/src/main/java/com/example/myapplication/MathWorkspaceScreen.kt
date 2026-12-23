@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +63,30 @@ fun MathWorkspaceScreen(
         is WorkspaceUiState.LocalSaveError -> workspaceState.snapshot
     }
     var pagesExpanded by rememberSaveable { mutableStateOf(true) }
+    var clearConfirmed by rememberSaveable { mutableStateOf(false) }
+
+    if (clearConfirmed) {
+        AlertDialog(
+            onDismissRequest = { clearConfirmed = false },
+            title = { Text("Clear this page?") },
+            text = { Text("This removes every stroke from the current page. The action is saved locally and can be synchronized.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        clearConfirmed = false
+                        viewModel.clear()
+                    }
+                ) {
+                    Text("Clear page")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearConfirmed = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     if (snapshot == null) {
         val errorState = workspaceState as? WorkspaceUiState.LocalSaveError
@@ -100,21 +126,23 @@ fun MathWorkspaceScreen(
                 selectedTool = viewModel.selectedTool,
                 onToolSelected = viewModel::selectTool
             )
-            Button(enabled = !isSaveError, onClick = viewModel::clear) { Text("Clear") }
-            Button(enabled = false, onClick = {}) { Text("Check unavailable") }
+            Button(
+                enabled = !isSaveError && snapshot.strokes.isNotEmpty(),
+                onClick = { clearConfirmed = true }
+            ) {
+                Text("Clear")
+            }
         }
 
-        Text("Revision: ${snapshot.revision}")
+        Text("Local revision: ${snapshot.revision}")
+        Text(localSaveMessage(workspaceState))
         Text(
-            when (workspaceState) {
-                WorkspaceUiState.Loading -> "Loading workspace…"
-                is WorkspaceUiState.Ready -> "Saved on this device"
-                is WorkspaceUiState.Saving -> "Saving locally…"
-                is WorkspaceUiState.LocalSaveError ->
-                    "Local save failed. The last committed drawing is shown."
+            if (foregroundStatus != null) {
+                foregroundSyncMessage(foregroundStatus, lastConfirmedRevision)
+            } else {
+                remoteSyncMessage(remoteSyncState)
             }
         )
-        Text(if (foregroundStatus != null) foregroundSyncMessage(foregroundStatus) else remoteSyncMessage(remoteSyncState))
         if (foregroundSync != null) {
             Text(
                 if (lastConfirmedRevision == null) {
@@ -171,10 +199,16 @@ fun MathWorkspaceScreen(
     }
 }
 
-private fun foregroundSyncMessage(state: ForegroundSyncStatus): String = when (state) {
+internal fun foregroundSyncMessage(
+    state: ForegroundSyncStatus,
+    lastConfirmedRevision: Long?
+): String = when (state) {
     ForegroundSyncStatus.Stopped -> "Foreground sync is stopped. Local saves are unaffected."
-    ForegroundSyncStatus.NoPendingChanges ->
-        "No pending uploads. Durable server confirmation is not yet tracked."
+    ForegroundSyncStatus.NoPendingChanges -> if (lastConfirmedRevision == null) {
+        "No pending uploads. Server-confirmed revision: unknown (not verified)."
+    } else {
+        "No pending uploads. Last server-confirmed revision: $lastConfirmedRevision."
+    }
     is ForegroundSyncStatus.Pending ->
         "Pending remote synchronization: ${state.batchCount} batch(es)."
     is ForegroundSyncStatus.Uploading ->
@@ -182,7 +216,16 @@ private fun foregroundSyncMessage(state: ForegroundSyncStatus): String = when (s
     is ForegroundSyncStatus.Retrying ->
         "Upload of revision ${state.revision} failed temporarily; retry scheduled."
     is ForegroundSyncStatus.Blocked ->
-        "Remote sync stopped: ${state.reason} Local work is preserved."
+        "Remote sync stopped: ${state.reason.trimEnd('.')}. Local work is preserved."
+}
+
+private fun localSaveMessage(state: WorkspaceUiState): String = when (state) {
+    WorkspaceUiState.Loading -> "Loading workspace…"
+    is WorkspaceUiState.Ready -> "Saved on this device"
+    is WorkspaceUiState.Saving ->
+        "Saving locally… ${state.queuedEditCount} edit(s) queued."
+    is WorkspaceUiState.LocalSaveError ->
+        "Local save failed. The last committed drawing is shown."
 }
 
 private fun remoteSyncMessage(state: RemoteSyncState): String =
@@ -223,8 +266,8 @@ internal fun WorkspaceToolSelector(
 }
 
 /**
- * Slice 02: navigation shell for the existing single-page document.
- * This is intentionally NOT a multi-page model: Page 1 is a label, not a new page ID.
+ * Navigation shell for the existing single-page document.
+ * It reports the anchored page truthfully and deliberately exposes no fake page operations.
  */
 @Composable
 internal fun WorkspacePageSidebar(
@@ -235,12 +278,17 @@ internal fun WorkspacePageSidebar(
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(modifier = Modifier.padding(8.dp)) {
+            Text(
+                text = "Pages",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
             Button(onClick = onToggle) {
                 Text(if (expanded) "Hide pages" else "Show pages")
             }
             if (expanded) {
                 Text(
-                    text = "Page 1",
+                    text = "Page 1 — active",
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(8.dp),
                 )

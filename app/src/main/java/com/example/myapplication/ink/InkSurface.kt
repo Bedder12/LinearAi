@@ -47,6 +47,8 @@ fun InkSurface(
 
             awaitPointerEventScope {
 
+                val eraserTracker = EraserGestureTracker()
+
                 while (true) {
 
                     val event = awaitPointerEvent(
@@ -68,6 +70,7 @@ fun InkSurface(
                             selectedTool == InkTool.ERASER &&
                             change.pressed
                         ) {
+                            eraserTracker.pointerPressed(change.id.value)
 
                             val hits = hitTester.findHits(
                                 strokes = currentDocument.strokes,
@@ -76,10 +79,18 @@ fun InkSurface(
                                 radius = 20f
                             )
 
-                            if (hits.isNotEmpty()) {
-                                onStrokesRemoved(hits)
+                            val newIds = eraserTracker.selectNewStrokeIds(hits.map { it.id })
+                            val newHits = hits.filter { it.id in newIds }.toSet()
+                            if (newHits.isNotEmpty()) {
+                                onStrokesRemoved(newHits)
                             }
 
+                            change.consume()
+                        } else if (
+                            selectedTool == InkTool.ERASER &&
+                            !change.pressed
+                        ) {
+                            eraserTracker.pointerReleased(change.id.value)
                             change.consume()
                         }
                     }

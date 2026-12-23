@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.test.espresso.Espresso
 import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
@@ -87,7 +88,7 @@ class WorkspaceRuntimeUiTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Saved on this device").assertExists()
-        composeRule.onNodeWithText("Check unavailable").assertIsNotEnabled()
+        composeRule.onNodeWithText("Clear").assertIsNotEnabled()
 
         val initial = loadSnapshot()
         drawStroke()
@@ -130,6 +131,21 @@ class WorkspaceRuntimeUiTest {
             it.revision == erased.revision + 1 && it.strokes.size == 1
         }
         composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear this page?").assertExists()
+        Espresso.pressBack()
+        composeRule.onNodeWithText("Clear this page?").assertDoesNotExist()
+        assertEquals(secondStroke.revision, loadSnapshot().revision)
+        assertEquals(1, loadSnapshot().strokes.size)
+
+        composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear this page?").assertExists()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(secondStroke.revision, loadSnapshot().revision)
+        assertEquals(1, loadSnapshot().strokes.size)
+
+        composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear this page?").assertExists()
+        composeRule.onNodeWithText("Clear page").performClick()
         val cleared = awaitSnapshot {
             it.revision == secondStroke.revision + 1 && it.strokes.isEmpty()
         }
@@ -149,6 +165,79 @@ class WorkspaceRuntimeUiTest {
         )
         assertEquals(cleared.revision, batches.last().identity.revision)
         assertEquals(InputToolType.TOUCH, added.strokes.first().stroke.inputs.getToolType())
+    }
+
+    @Test
+    fun repeatedEraserDragRemovesEachStrokeOnceWithoutExtraRevision() {
+        composeRule.setContent { MathWorkspaceScreen(factory) }
+        waitForSaved()
+
+        drawStroke(yFraction = 0.3f)
+        val first = awaitSnapshot { it.strokes.size == 1 }
+        drawStroke(yFraction = 0.7f)
+        val both = awaitSnapshot { it.strokes.size == 2 }
+        val initialRevision = both.revision
+
+        composeRule.onNodeWithText("Eraser").performClick()
+        composeRule.onNodeWithTag("ink-surface").performTouchInput {
+            val start = Offset(visibleSize.width * 0.2f, visibleSize.height * 0.3f)
+            down(start)
+            moveTo(Offset(visibleSize.width * 0.8f, visibleSize.height * 0.38f))
+            moveTo(Offset(visibleSize.width * 0.8f, visibleSize.height * 0.38f))
+            moveTo(Offset(visibleSize.width * 0.8f, visibleSize.height * 0.78f))
+            up()
+        }
+
+        val erased = awaitSnapshot {
+            it.revision >= initialRevision + 1 && it.strokes.isEmpty()
+        }
+        assertEquals(initialRevision + 2, erased.revision)
+        assertEquals(
+            listOf("stroke_removed", "stroke_removed"),
+            runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
+                .flatMap { it.events }
+                .takeLast(2)
+                .map { it.eventType }
+        )
+        assertTrue(both.strokes.map { it.id }.none { id ->
+            erased.strokes.any { it.id == id }
+        })
+    }
+
+    @Test
+    fun clearConfirmationRollsBackOnLocalPersistenceFailure() {
+        composeRule.setContent { MathWorkspaceScreen(factory) }
+        waitForSaved()
+        drawStroke()
+        val before = awaitSnapshot { it.strokes.size == 1 }
+
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER reject_outbox_event
+            BEFORE INSERT ON outbox_events
+            BEGIN
+                SELECT RAISE(ABORT, 'injected outbox failure');
+            END
+            """.trimIndent()
+        )
+
+        composeRule.onNodeWithText("Clear").performClick()
+        composeRule.onNodeWithText("Clear page").performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(
+                "Local save failed. The last committed drawing is shown."
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val after = loadSnapshot()
+        assertEquals(before.revision, after.revision)
+        assertEquals(before.strokes.map { it.id }, after.strokes.map { it.id })
+        assertEquals(
+            listOf("stroke_added"),
+            runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
+                .flatMap { it.events }
+                .map { it.eventType }
+        )
     }
 
     @Test

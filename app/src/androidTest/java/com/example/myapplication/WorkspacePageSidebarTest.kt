@@ -25,11 +25,11 @@ class WorkspacePageSidebarTest {
             )
         }
 
-        composeRule.onNodeWithText("Page 1").assertExists()
+        composeRule.onNodeWithText("Page 1 — active").assertExists()
         composeRule.onNodeWithText("Hide pages").performClick()
-        composeRule.onNodeWithText("Page 1").assertDoesNotExist()
+        composeRule.onNodeWithText("Page 1 — active").assertDoesNotExist()
         composeRule.onNodeWithText("Show pages").performClick()
-        composeRule.onNodeWithText("Page 1").assertExists()
+        composeRule.onNodeWithText("Page 1 — active").assertExists()
     }
 
     @Test
@@ -41,7 +41,7 @@ class WorkspacePageSidebarTest {
                 compact = true,
             )
         }
-        composeRule.onNodeWithText("Page 1").assertExists()
+        composeRule.onNodeWithText("Page 1 — active").assertExists()
         composeRule.onNodeWithText("Current document").assertDoesNotExist()
     }
 }
