@@ -22,8 +22,9 @@ class WorkspaceLayoutPolicyTest {
     fun railIsNeverPersistentBelowExpandedAndReservesCanvasWidth() {
         assertFalse(WorkspaceLayoutPolicy.allowsPersistentPageRail(599f))
         assertFalse(WorkspaceLayoutPolicy.allowsPersistentPageRail(600f))
-        assertFalse(WorkspaceLayoutPolicy.allowsPersistentPageRail(839f))
+        assertFalse(WorkspaceLayoutPolicy.allowsPersistentPageRail(839.9f))
         assertTrue(WorkspaceLayoutPolicy.allowsPersistentPageRail(840f))
+        assertTrue(WorkspaceLayoutPolicy.allowsPersistentPageRail(1199.9f))
         assertTrue(WorkspaceLayoutPolicy.allowsPersistentPageRail(1200f))
         assertTrue(
             840f - WorkspaceLayoutPolicy.PERSISTENT_PAGE_RAIL_DP >=

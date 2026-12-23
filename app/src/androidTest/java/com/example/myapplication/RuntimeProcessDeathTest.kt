@@ -2,13 +2,17 @@ package com.example.myapplication
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.myapplication.data.local.ink.LocalInkStrokeCodec
 import com.example.myapplication.data.local.room.WorkspaceRepositoryProvider
 import com.example.myapplication.domain.persistence.StoredOutboxBatch
 import com.example.myapplication.domain.persistence.WorkspaceSnapshot
@@ -60,6 +64,38 @@ class RuntimeProcessDeathTest {
             .putString(KEY_OUTBOX_FINGERPRINT, fingerprint(batches))
             .apply()
 
+        composeRule.onNodeWithText("Eraser").performClick()
+        val beforeRecreation = loadWorkspace()
+        val pendingBeforeRecreation = readPendingBatches()
+        val sidebarAvailable =
+            composeRule.onAllNodesWithText("Hide pages").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText("Show pages").fetchSemanticsNodes().isNotEmpty()
+        val sidebarWasCollapsed = composeRule.onAllNodesWithText("Show pages")
+            .fetchSemanticsNodes().isNotEmpty()
+        if (sidebarAvailable && !sidebarWasCollapsed) {
+            composeRule.onNodeWithText("Hide pages").performClick()
+        }
+
+        composeRule.activityRule.scenario.recreate()
+        waitForSavedWorkspace()
+        composeRule.onNodeWithText("Eraser").assertIsSelected()
+        if (sidebarAvailable) {
+            composeRule.onNodeWithText("Show pages").assertExists()
+        }
+        val afterRecreation = loadWorkspace()
+        assertEquals(beforeRecreation.documentId, afterRecreation.documentId)
+        assertEquals(beforeRecreation.pageId, afterRecreation.pageId)
+        assertEquals(beforeRecreation.workSessionId, afterRecreation.workSessionId)
+        assertEquals(beforeRecreation.revision, afterRecreation.revision)
+        val strokeCodec = LocalInkStrokeCodec()
+        assertEquals(
+            beforeRecreation.strokes.map { strokeCodec.encode(it).toList() },
+            afterRecreation.strokes.map { strokeCodec.encode(it).toList() }
+        )
+        assertEquals(
+            fingerprint(pendingBeforeRecreation),
+            fingerprint(readPendingBatches())
+        )
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText("Saved on this device")
                 .fetchSemanticsNodes().isNotEmpty()
