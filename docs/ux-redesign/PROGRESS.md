@@ -1,5 +1,50 @@
 # Linear AI UX redesign — progress
 
+## Current status
+
+**2026-12-23** · Verified against `main` at [`195d4bcb65a9724c92023d8307b58f621e3edefa`](https://github.com/Bedder12/LinearAi/commit/195d4bcb65a9724c92023d8307b58f621e3edefa).
+This overview supersedes older status and “Next” entries below. Those entries retain their original
+evidence and approval states. At this baseline, [issue #33](https://github.com/Bedder12/LinearAi/issues/33)
+authorizes only the OPS-001 documentation and templates. Check the live issue and assignment
+before acting on any follow-up.
+
+### Implemented on main
+
+- S03 Room persistence and transactional outbox ([#21](https://github.com/Bedder12/LinearAi/pull/21), [#22](https://github.com/Bedder12/LinearAi/pull/22)) now back the running workspace.
+  S04 adds debug-only foreground v1 ink sync and a durable server-confirmation checkpoint
+  ([#24](https://github.com/Bedder12/LinearAi/pull/24), [#25](https://github.com/Bedder12/LinearAi/pull/25)). Room schema version 2 does not change the v1 wire protocol.
+- The adaptive shell and single-document route ([#28](https://github.com/Bedder12/LinearAi/pull/28), [#29](https://github.com/Bedder12/LinearAi/pull/29)) host the
+  [single-page journeys](../development/FEATURE_MAP.md). [#30](https://github.com/Bedder12/LinearAi/pull/30) added Clear confirmation and
+  eraser deduplication. [#31](https://github.com/Bedder12/LinearAi/pull/31) added polite status announcements and recreation coverage.
+  [#32](https://github.com/Bedder12/LinearAi/pull/32) moved Clear page and Sync details into More. These merges do not close every S06–S08 gate.
+
+### Tested at the cited revisions
+
+- [S03-B](research/architecture/S03-B-runtime-integration.md) records force-stop and reopen after a
+  local commit on API 35. [#26](https://github.com/Bedder12/LinearAi/pull/26) reports seven migrated PostgreSQL integration tests, including
+  HTTP replay with a simulated lost acknowledgment. [#28](https://github.com/Bedder12/LinearAi/pull/28) records a live debug run through revision 46.
+- [#31](https://github.com/Bedder12/LinearAi/pull/31) reports 39 instrumented tests on a Medium Tablet API 35 emulator, including Activity
+  recreation. [#32](https://github.com/Bedder12/LinearAi/pull/32) reports 58 JVM tests and 40 instrumented tests on a managed Pixel 5 API 35.
+  These are prior results. [Android CI](../../.github/workflows/android.yml) compiles and packages
+  instrumented tests without executing them.
+
+### Decisions and gaps
+
+[S01](research/ux-spec.md) remains the final design baseline.
+[S02](research/architecture/S02-implementation-handoff.md#consolidated-adr-status) remains an architecture
+handoff. Neither grants new schema, contract or security approval.
+
+- **Provisional and proposed decisions** retain their original status. ADR-001 and ADR-002 are
+  provisionally accepted for planning. ADR-003 and ADR-004 are reconciled proposals.
+  ADR-005 through ADR-007 are proposed.
+- **Deferred work** includes S04 live lost-response and conflict recovery, process death during upload,
+  final UI checkpoint verification, S05/S09 authorization decisions and physical stylus verification.
+- **Unverified cases** include actual rotation across window sizes, inset hit targets, manual TalkBack
+  traversal and backup/restore. [S00](research/current-state-audit.md) remains partial. The reported
+  black ink artifacts and unwritable area near the toolbar have no verified cause or fix.
+
+## Historical entries
+
 **S02 starting revision:** `86e5ecdd65bbc127f2da49c03c00732f9ca2b124`
 **Reviewed checkout HEAD at orchestration start:** `35e006a81fb6ffc83f0cf95d5d19a7a94bcca4c0`
 **Live completion review HEAD:** `f09ea86d2dd3429421e12d7be854be965166f016`
