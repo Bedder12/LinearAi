@@ -97,7 +97,7 @@ class RuntimeProcessDeathTest {
             fingerprint(readPendingBatches())
         )
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("Saved on this device")
+            composeRule.onAllNodesWithText("Saved locally")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -130,7 +130,7 @@ class RuntimeProcessDeathTest {
 
     private fun waitForSavedWorkspace() {
         composeRule.waitUntil(15_000) {
-            composeRule.onAllNodesWithText("Saved on this device")
+            composeRule.onAllNodesWithText("Saved locally")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

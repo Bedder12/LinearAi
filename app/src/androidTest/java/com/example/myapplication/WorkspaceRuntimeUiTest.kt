@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.test.espresso.Espresso
 import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
@@ -21,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.myapplication.data.local.room.LocalWorkspaceDatabase
 import com.example.myapplication.data.local.room.RoomWorkspaceRepository
+import com.example.myapplication.data.local.ink.LocalInkStrokeCodec
 import com.example.myapplication.domain.persistence.WorkspaceSnapshot
 import com.example.myapplication.ink.InkBrushes
 import com.example.myapplication.ink.StrokeHitTester
@@ -66,7 +66,7 @@ class WorkspaceRuntimeUiTest {
         val before = loadSnapshot()
         composeRule.setContent { AppRoot(repository) }
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("Saved on this device")
+            composeRule.onAllNodesWithText("Saved locally")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 
@@ -87,11 +87,49 @@ class WorkspaceRuntimeUiTest {
         composeRule.setContent { MathWorkspaceScreen(factory) }
         waitForSaved()
 
-        composeRule.onNodeWithText("Saved on this device").assert(
+        composeRule.onNodeWithText("Saved locally").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.LiveRegion,
                 LiveRegionMode.Polite
             )
+        )
+    }
+
+    @Test
+    fun moreMenuAndSyncDiagnosticsDoNotMutateWorkspaceOrOutbox() {
+        runBlocking(Dispatchers.IO) { repository.addStrokes(listOf(testStroke())) }
+        composeRule.setContent { MathWorkspaceScreen(factory) }
+        waitForSaved()
+        composeRule.onNodeWithText("Eraser").performClick()
+        val before = loadSnapshot()
+        val beforeStrokes = before.strokes.map { LocalInkStrokeCodec().encode(it).toList() }
+        val outboxBefore = runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
+
+        composeRule.onNodeWithTag("workspace-local-revision").assertDoesNotExist()
+        composeRule.onNodeWithTag("workspace-more-button").performClick()
+        composeRule.onNodeWithText("Sync details").performClick()
+        composeRule.onNodeWithText("Local revision: ${before.revision}").assertExists()
+        composeRule.onNodeWithText("Server-confirmed revision: unknown (not verified)")
+            .assertExists()
+
+        composeRule.onNodeWithTag("workspace-more-button").performClick()
+        composeRule.onNodeWithText("Hide sync details").performClick()
+        composeRule.onNodeWithTag("workspace-local-revision").assertDoesNotExist()
+        composeRule.onNodeWithText("Eraser").assertIsSelected()
+
+        val after = loadSnapshot()
+        assertEquals(before.documentId, after.documentId)
+        assertEquals(before.pageId, after.pageId)
+        assertEquals(before.workSessionId, after.workSessionId)
+        assertEquals(before.revision, after.revision)
+        assertEquals(before.strokes.map { it.id }, after.strokes.map { it.id })
+        assertEquals(
+            beforeStrokes,
+            after.strokes.map { LocalInkStrokeCodec().encode(it).toList() }
+        )
+        assertEquals(
+            outboxBefore,
+            runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
         )
     }
 
@@ -101,25 +139,26 @@ class WorkspaceRuntimeUiTest {
             MathWorkspaceScreen(factory)
         }
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("Saved on this device")
+            composeRule.onAllNodesWithText("Saved locally")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Saved on this device").assertExists()
-        composeRule.onNodeWithText("Clear").assertIsNotEnabled()
+        composeRule.onNodeWithText("Saved locally").assertExists()
+        composeRule.onNodeWithTag("workspace-more-button").performClick()
+        composeRule.onNodeWithTag("workspace-clear-action").assertIsNotEnabled()
+        composeRule.onNodeWithTag("workspace-more-button").performClick()
+        composeRule.onNodeWithTag("workspace-sync-status").assertExists()
 
         val initial = loadSnapshot()
         drawStroke()
         val added = awaitSnapshot { it.revision == initial.revision + 1 }
         assertEquals(1, added.strokes.size)
         val addedStrokeId = added.strokes.single().id
-        composeRule.onNodeWithText("Saved on this device").assertExists()
+        composeRule.onNodeWithText("Saved locally").assertExists()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(
-                "Pending remote synchronization: 1 batch(es). Events remain on this device."
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Waiting to upload")
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Pending remote synchronization: 1 batch(es). Events remain on this device.")
-            .assertExists()
+        composeRule.onNodeWithText("Waiting to upload").assertExists()
 
         composeRule.onNodeWithText("Eraser").performClick()
         composeRule.onNodeWithText("Eraser").assertIsSelected()
@@ -147,20 +186,13 @@ class WorkspaceRuntimeUiTest {
         val secondStroke = awaitSnapshot {
             it.revision == erased.revision + 1 && it.strokes.size == 1
         }
-        composeRule.onNodeWithText("Clear").performClick()
-        composeRule.onNodeWithText("Clear this page?").assertExists()
-        Espresso.pressBack()
-        composeRule.onNodeWithText("Clear this page?").assertDoesNotExist()
-        assertEquals(secondStroke.revision, loadSnapshot().revision)
-        assertEquals(1, loadSnapshot().strokes.size)
-
-        composeRule.onNodeWithText("Clear").performClick()
+        openClearConfirmation()
         composeRule.onNodeWithText("Clear this page?").assertExists()
         composeRule.onNodeWithText("Cancel").performClick()
         assertEquals(secondStroke.revision, loadSnapshot().revision)
         assertEquals(1, loadSnapshot().strokes.size)
 
-        composeRule.onNodeWithText("Clear").performClick()
+        openClearConfirmation()
         composeRule.onNodeWithText("Clear this page?").assertExists()
         composeRule.onNodeWithText("Clear page").performClick()
         val cleared = awaitSnapshot {
@@ -170,9 +202,8 @@ class WorkspaceRuntimeUiTest {
         assertEquals(initial.pageId, cleared.pageId)
         assertEquals(initial.workSessionId, cleared.workSessionId)
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(
-                "Pending remote synchronization: 4 batch(es). Events remain on this device."
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Waiting to upload")
+                .fetchSemanticsNodes().isNotEmpty()
         }
 
         val batches = runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
@@ -238,12 +269,11 @@ class WorkspaceRuntimeUiTest {
             """.trimIndent()
         )
 
-        composeRule.onNodeWithText("Clear").performClick()
+        openClearConfirmation()
         composeRule.onNodeWithText("Clear page").performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(
-                "Local save failed. The last committed drawing is shown."
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Local save failed")
+                .fetchSemanticsNodes().isNotEmpty()
         }
 
         val after = loadSnapshot()
@@ -273,19 +303,18 @@ class WorkspaceRuntimeUiTest {
 
         drawStroke()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(
-                "Local save failed. The last committed drawing is shown."
-            ).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Local save failed")
+                .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(0L, loadSnapshot().revision)
         assertTrue(loadSnapshot().strokes.isEmpty())
         assertTrue(runBlocking(Dispatchers.IO) { repository.readPendingBatches() }.isEmpty())
 
         database.openHelper.writableDatabase.execSQL("DROP TRIGGER reject_outbox_event")
-        composeRule.onNodeWithText("Retry save").performClick()
+        composeRule.onNodeWithText("Retry").performClick()
         val saved = awaitSnapshot { it.revision == 1L && it.strokes.size == 1 }
         assertEquals(1L, saved.revision)
-        composeRule.onNodeWithText("Saved on this device").assertExists()
+        composeRule.onNodeWithText("Saved locally").assertExists()
     }
 
     @Test
@@ -314,9 +343,14 @@ class WorkspaceRuntimeUiTest {
 
     private fun waitForSaved() {
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText("Saved on this device")
+            composeRule.onAllNodesWithText("Saved locally")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private fun openClearConfirmation() {
+        composeRule.onNodeWithTag("workspace-more-button").performClick()
+        composeRule.onNodeWithTag("workspace-clear-action").performClick()
     }
 
     private fun drawStroke(yFraction: Float = 0.4f) {
