@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.myapplication.data.local.room.LocalWorkspaceDatabase
 import com.example.myapplication.data.local.room.RoomWorkspaceRepository
+import com.example.myapplication.data.local.ink.LocalInkStrokeCodec
 import com.example.myapplication.domain.persistence.WorkspaceSnapshot
 import com.example.myapplication.ink.InkBrushes
 import com.example.myapplication.ink.StrokeHitTester
@@ -96,10 +97,12 @@ class WorkspaceRuntimeUiTest {
 
     @Test
     fun moreMenuAndSyncDiagnosticsDoNotMutateWorkspaceOrOutbox() {
+        runBlocking(Dispatchers.IO) { repository.addStrokes(listOf(testStroke())) }
         composeRule.setContent { MathWorkspaceScreen(factory) }
         waitForSaved()
         composeRule.onNodeWithText("Eraser").performClick()
         val before = loadSnapshot()
+        val beforeStrokes = before.strokes.map { LocalInkStrokeCodec().encode(it).toList() }
         val outboxBefore = runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
 
         composeRule.onNodeWithTag("workspace-local-revision").assertDoesNotExist()
@@ -120,6 +123,10 @@ class WorkspaceRuntimeUiTest {
         assertEquals(before.workSessionId, after.workSessionId)
         assertEquals(before.revision, after.revision)
         assertEquals(before.strokes.map { it.id }, after.strokes.map { it.id })
+        assertEquals(
+            beforeStrokes,
+            after.strokes.map { LocalInkStrokeCodec().encode(it).toList() }
+        )
         assertEquals(
             outboxBefore,
             runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
