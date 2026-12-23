@@ -1,6 +1,5 @@
 package com.example.myapplication
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,12 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +42,7 @@ import com.example.myapplication.ink.InkTool
 import com.example.myapplication.ui.workspace.MathWorkspaceViewModel
 import com.example.myapplication.ui.workspace.MathWorkspaceViewModelFactory
 import com.example.myapplication.ui.workspace.WorkspaceLayoutPolicy
+import com.example.myapplication.ui.workspace.WorkspaceWidthClass
 import com.example.myapplication.ui.workspace.RemoteSyncState
 import com.example.myapplication.ui.workspace.WorkspaceUiState
 
@@ -67,12 +69,19 @@ fun MathWorkspaceScreen(
     }
     var pagesExpanded by rememberSaveable { mutableStateOf(true) }
     var clearConfirmed by rememberSaveable { mutableStateOf(false) }
+    var moreExpanded by rememberSaveable { mutableStateOf(false) }
+    var syncDetailsExpanded by rememberSaveable { mutableStateOf(false) }
 
     if (clearConfirmed) {
         AlertDialog(
             onDismissRequest = { clearConfirmed = false },
             title = { Text("Clear this page?") },
-            text = { Text("This removes every stroke from the current page. The action is saved locally and can be synchronized.") },
+            text = {
+                Text(
+                    "This removes every stroke from the current page. If the local save fails, " +
+                        "the last committed drawing remains available."
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -120,91 +129,176 @@ fun MathWorkspaceScreen(
     }
 
     val isSaveError = workspaceState is WorkspaceUiState.LocalSaveError
-    Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        val compact = WorkspaceLayoutPolicy.classify(maxWidth.value) == WorkspaceWidthClass.Compact
+        Column(modifier = Modifier.fillMaxSize()) {
+            WorkspaceStatusHeader(
+                compact = compact,
+                localSaveStatus = localSaveMessage(workspaceState),
+                remoteSyncStatus = if (foregroundStatus != null) {
+                    foregroundSyncSummary(foregroundStatus)
+                } else {
+                    remoteSyncSummary(remoteSyncState)
+                },
+                moreExpanded = moreExpanded,
+                syncDetailsExpanded = syncDetailsExpanded,
+                canClear = !isSaveError && snapshot.strokes.isNotEmpty(),
+                onMoreExpandedChange = { moreExpanded = it },
+                onSyncDetailsSelected = {
+                    syncDetailsExpanded = !syncDetailsExpanded
+                    moreExpanded = false
+                },
+                onClearSelected = {
+                    moreExpanded = false
+                    clearConfirmed = true
+                }
+            )
+            if (syncDetailsExpanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        "Local revision: ${snapshot.revision}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("workspace-local-revision")
+                    )
+                    Text(
+                        if (lastConfirmedRevision == null) {
+                            "Server-confirmed revision: unknown (not verified)"
+                        } else {
+                            "Server-confirmed revision: $lastConfirmedRevision"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("workspace-confirmed-revision")
+                    )
+                    Text(
+                        if (foregroundStatus != null) {
+                            foregroundSyncMessage(foregroundStatus, lastConfirmedRevision)
+                        } else {
+                            remoteSyncMessage(remoteSyncState)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("workspace-sync-diagnostics")
+                    )
+                }
+            }
+            if (workspaceState is WorkspaceUiState.LocalSaveError) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        workspaceState.message,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = viewModel::retryLocalSave,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
+
             WorkspaceToolSelector(
                 selectedTool = viewModel.selectedTool,
                 onToolSelected = viewModel::selectTool
             )
-            Button(
-                enabled = !isSaveError && snapshot.strokes.isNotEmpty(),
-                onClick = { clearConfirmed = true }
-            ) {
-                Text("Clear")
-            }
-        }
 
-        Text("Local revision: ${snapshot.revision}")
-        Text(
-            localSaveMessage(workspaceState),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        )
-        Text(
-            if (foregroundStatus != null) {
-                foregroundSyncMessage(foregroundStatus, lastConfirmedRevision)
-            } else {
-                remoteSyncMessage(remoteSyncState)
-            },
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        )
-        if (foregroundSync != null) {
-            Text(
-                if (lastConfirmedRevision == null) {
-                    "Server-confirmed revision: unknown (not verified)"
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val wideLayout = WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value)
+                if (wideLayout) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        WorkspacePageSidebar(
+                            expanded = pagesExpanded,
+                            onToggle = { pagesExpanded = !pagesExpanded },
+                            modifier = Modifier.width(if (pagesExpanded) 176.dp else 104.dp)
+                        )
+                        InkSurface(
+                            document = InkDocument(snapshot.strokes),
+                            selectedTool = viewModel.selectedTool,
+                            onStrokesAdded = viewModel::addStrokes,
+                            onStrokesRemoved = viewModel::removeStrokes,
+                            interactionEnabled = !isSaveError,
+                            modifier = Modifier.weight(1f).testTag("ink-surface"),
+                        )
+                    }
                 } else {
-                    "Server-confirmed revision: $lastConfirmedRevision"
-                },
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
-        }
-        if (workspaceState is WorkspaceUiState.LocalSaveError) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    workspaceState.message,
-                    modifier = Modifier.weight(1f)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                )
-                Button(onClick = viewModel::retryLocalSave) {
-                    Text(if (workspaceState.snapshot == null) "Retry loading" else "Retry save")
-                }
-            }
-        }
-
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            val wideLayout = WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value)
-            if (wideLayout) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    WorkspacePageSidebar(
-                        expanded = pagesExpanded,
-                        onToggle = { pagesExpanded = !pagesExpanded },
-                        modifier = Modifier.width(if (pagesExpanded) 176.dp else 104.dp)
-                    )
+                    // Compact/medium windows prioritize the existing single-page canvas.
+                    // Do not show a placeholder page rail until S08 adds real navigation.
                     InkSurface(
                         document = InkDocument(snapshot.strokes),
                         selectedTool = viewModel.selectedTool,
                         onStrokesAdded = viewModel::addStrokes,
                         onStrokesRemoved = viewModel::removeStrokes,
                         interactionEnabled = !isSaveError,
-                        modifier = Modifier.weight(1f).testTag("ink-surface"),
+                        modifier = Modifier.fillMaxSize().testTag("ink-surface"),
                     )
                 }
-            } else {
-                // Compact/medium windows prioritize the existing single-page canvas.
-                // Do not show a placeholder page rail until S08 adds real navigation.
-                InkSurface(
-                    document = InkDocument(snapshot.strokes),
-                    selectedTool = viewModel.selectedTool,
-                    onStrokesAdded = viewModel::addStrokes,
-                    onStrokesRemoved = viewModel::removeStrokes,
-                    interactionEnabled = !isSaveError,
-                    modifier = Modifier.fillMaxSize().testTag("ink-surface"),
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceStatusHeader(
+    compact: Boolean,
+    localSaveStatus: String,
+    remoteSyncStatus: String,
+    moreExpanded: Boolean,
+    syncDetailsExpanded: Boolean,
+    canClear: Boolean,
+    onMoreExpandedChange: (Boolean) -> Unit,
+    onSyncDetailsSelected: () -> Unit,
+    onClearSelected: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(
+            start = if (compact) 12.dp else 16.dp,
+            end = 8.dp
+        ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                localSaveStatus,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.testTag("workspace-local-save-status")
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+            Text(
+                remoteSyncStatus,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("workspace-sync-status")
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        Box {
+            TextButton(
+                onClick = { onMoreExpandedChange(!moreExpanded) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("workspace-more-button")
+            ) {
+                Text("More")
+            }
+            DropdownMenu(
+                expanded = moreExpanded,
+                onDismissRequest = { onMoreExpandedChange(false) }
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(if (syncDetailsExpanded) "Hide sync details" else "Sync details")
+                    },
+                    onClick = onSyncDetailsSelected,
+                    modifier = Modifier.testTag("workspace-sync-details-action")
+                )
+                DropdownMenuItem(
+                    text = { Text("Clear page") },
+                    enabled = canClear,
+                    onClick = onClearSelected,
+                    modifier = Modifier.testTag("workspace-clear-action")
                 )
             }
         }
@@ -231,13 +325,27 @@ internal fun foregroundSyncMessage(
         "Remote sync stopped: ${state.reason.trimEnd('.')}. Local work is preserved."
 }
 
-private fun localSaveMessage(state: WorkspaceUiState): String = when (state) {
+internal fun localSaveMessage(state: WorkspaceUiState): String = when (state) {
     WorkspaceUiState.Loading -> "Loading workspace…"
-    is WorkspaceUiState.Ready -> "Saved on this device"
-    is WorkspaceUiState.Saving ->
-        "Saving locally… ${state.queuedEditCount} edit(s) queued."
-    is WorkspaceUiState.LocalSaveError ->
-        "Local save failed. The last committed drawing is shown."
+    is WorkspaceUiState.Ready -> "Saved locally"
+    is WorkspaceUiState.Saving -> "Saving"
+    is WorkspaceUiState.LocalSaveError -> "Local save failed"
+}
+
+internal fun foregroundSyncSummary(state: ForegroundSyncStatus): String = when (state) {
+    ForegroundSyncStatus.Stopped -> "Sync stopped"
+    ForegroundSyncStatus.NoPendingChanges -> "No pending uploads"
+    is ForegroundSyncStatus.Pending -> "Waiting to upload"
+    is ForegroundSyncStatus.Uploading -> "Uploading"
+    is ForegroundSyncStatus.Retrying -> "Retry"
+    is ForegroundSyncStatus.Blocked -> "Blocked"
+}
+
+internal fun remoteSyncSummary(state: RemoteSyncState): String = when (state) {
+    RemoteSyncState.Checking -> "Checking upload status"
+    RemoteSyncState.NoPendingChanges -> "No pending uploads"
+    is RemoteSyncState.Pending -> "Waiting to upload"
+    RemoteSyncState.Unavailable -> "Upload status unavailable"
 }
 
 private fun remoteSyncMessage(state: RemoteSyncState): String =
