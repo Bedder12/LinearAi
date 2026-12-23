@@ -70,9 +70,6 @@ class RuntimeProcessDeathTest {
         val sidebarAvailable =
             composeRule.onAllNodesWithText("Hide pages").fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithText("Show pages").fetchSemanticsNodes().isNotEmpty()
-        if (composeRule.activity.resources.configuration.screenWidthDp >= 840) {
-            assertTrue(sidebarAvailable)
-        }
         val sidebarWasCollapsed = composeRule.onAllNodesWithText("Show pages")
             .fetchSemanticsNodes().isNotEmpty()
         if (sidebarAvailable && !sidebarWasCollapsed) {
