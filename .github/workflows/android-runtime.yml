@@ -61,7 +61,7 @@ jobs:
         if: ${{ !cancelled() && steps.full.outcome != 'skipped' }}
         shell: pwsh
         run: |
-          $json = pwsh -NoProfile -File scripts/verify-ink.ps1
+          $json = pwsh -NoProfile -File scripts/verify-ink.ps1 -ExpectedStrokeCount 3
           $code = $LASTEXITCODE
           $json
           if ($code -ne 0) { exit $code }
