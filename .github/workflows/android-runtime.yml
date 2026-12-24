@@ -1,0 +1,92 @@
+name: Android runtime
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  instrumentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      REPORTS: app/build/outputs/androidTest-results/managedDevice/debug/pixelApi35
+      CAPTURES: app/build/outputs/managed_device_android_test_additional_output/debug/pixelApi35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Prepare Android SDK and Gradle wrapper
+        run: |
+          chmod +x gradlew
+          sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' \
+            'emulator' 'system-images;android-35;default;x86_64'
+          test ! -e "$REPORTS"
+          test ! -e "$CAPTURES"
+          test ! -e build/verify-ink
+
+      - name: Check hardware acceleration
+        run: |
+          test -c /dev/kvm || { echo "::error::KVM is unavailable"; exit 1; }
+          sudo chown "$(id -u)" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+
+      - name: Run full Pixel 5 API 35 instrumentation suite
+        id: full
+        run: |
+          ./gradlew :app:pixelApi35DebugAndroidTest --rerun --console=plain \
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader
+
+      - name: Preserve and validate full device reports before focused execution
+        if: always()
+        run: python3 scripts/ci/verification.py junit "$REPORTS" build/verification/full
+
+      - name: Save synthetic captures from the full suite
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for file in "$CAPTURES"/ink-*/{measurements.json,workspace.png,blank.png,drawn.png,restored.png}; do
+            cp "$file" build/verification/full/
+          done
+
+      - name: Run focused ink verification and check its evidence
+        if: ${{ !cancelled() && steps.full.outcome != 'skipped' }}
+        shell: pwsh
+        run: |
+          $json = pwsh -NoProfile -File scripts/verify-ink.ps1
+          $code = $LASTEXITCODE
+          $json
+          if ($code -ne 0) { exit $code }
+          $run = $json | ConvertFrom-Json
+          if ($run.status -cne 'pass' -or $run.tests -ne 2 -or
+              $run.evidence -cnotmatch '^build/verify-ink/[0-9a-f-]{36}$' -or
+              (Get-Content -Raw -LiteralPath "$($run.evidence)/result.json") -cne $json) {
+              throw 'Focused ink evidence is missing or inconsistent.'
+          }
+          python3 scripts/ci/verification.py junit $run.evidence build/verification/focused
+
+      - name: Preserve full suite and synthetic ink evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-runtime-results
+          path: |
+            build/verification/full/
+            build/verification/focused/results.json
+            build/verify-ink/*/result.json
+            build/verify-ink/*/tests.xml
+            build/verify-ink/*/measurements.json
+            build/verify-ink/*/workspace.png
+            build/verify-ink/*/blank.png
+            build/verify-ink/*/drawn.png
+            build/verify-ink/*/restored.png
+          if-no-files-found: error
+          retention-days: 14

@@ -11,9 +11,24 @@ Run from the repository root in PowerShell with a Gradle-compatible JDK, Android
 [entry point](../../../scripts/verify-ink.ps1) selects SwiftShader for this invocation.
 Keep the test on the managed emulator. Never clear a user's app data or switch to a connected device.
 
+On Windows with Windows PowerShell or PowerShell Core the script uses `gradlew.bat`.
+
 ```powershell
 powershell.exe -NoProfile -File .\scripts\verify-ink.ps1
 ```
+
+On Linux with PowerShell Core it uses `gradlew`.
+
+```bash
+chmod +x gradlew
+pwsh -NoProfile -File scripts/verify-ink.ps1
+```
+
+The [runtime job](../../../.github/workflows/android-runtime.yml) preserves the full suite's
+reports before running this check separately. See the [gate guide](../../../docs/development/VERIFICATION.md)
+for SDK and KVM requirements. In `android-runtime-results`, check the full reports under
+`verification/full/` and the focused artifacts under `verify-ink/<run-id>/`. The two
+focused cases also run in the full suite. CI excludes the Gradle log.
 
 Read the JSON on stdout and check `$LASTEXITCODE`. The `evidence` path points to a new
 `build/verify-ink/<run-id>/` directory. Inspect `result.json`, `gradle.log`, `tests.xml`,
