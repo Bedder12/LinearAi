@@ -42,8 +42,30 @@ jobs:
       - name: Run full Pixel 5 API 35 instrumentation suite
         id: full
         run: |
+          adb -e wait-for-device logcat -b crash -v brief > "$RUNNER_TEMP/emulator-crash.txt" &
+          capture=$!
+          trap 'if kill -0 "$capture" 2>/dev/null; then kill "$capture"; fi' EXIT
           ./gradlew :app:pixelApi35DebugAndroidTest --rerun --console=plain \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader
+
+      - name: Diagnose incomplete device execution without publishing raw logs
+        if: ${{ failure() && steps.full.outcome == 'failure' }}
+        run: |
+          df -h "$RUNNER_TEMP"
+          free -h
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          reports = Path(os.environ["REPORTS"])
+          signals = re.compile(rb"FATAL EXCEPTION|Fatal signal [0-9]+|SIG(?:ABRT|SEGV|BUS|KILL)|ANR in com.example.myapplication|Process crashed|[A-Za-z][A-Za-z0-9_]*(?:Exception|Error)\b|[A-Za-z][A-Za-z0-9_]*\.(?:kt|java):[0-9]+|lib(?:ink|hwui|art|sqlite|GLESv2|c|vulkan|android_runtime)\.so")
+          crash = Path(os.environ["RUNNER_TEMP"]) / "emulator-crash.txt"
+          for path in [crash] + sorted(reports.glob("logcat-*.txt")) + list(reports.glob("test-result.pb")):
+              if not path.is_file():
+                  continue
+              matches = sorted(set(signals.findall(path.read_bytes())))
+              if matches:
+                  print("crash" if path == crash else path.suffix, " ".join(x.decode("ascii") for x in matches[:60]))
+          PY
 
       - name: Preserve and validate full device reports before focused execution
         if: always()
