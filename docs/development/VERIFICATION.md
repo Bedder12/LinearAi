@@ -30,6 +30,10 @@ Open the PR's **Unified verification** run. Check its attempt, the gate job summ
 and the artifacts at the bottom of the run. Download artifacts within **14 days**.
 Compare the PR head with the revision under review. GitHub normally
 [checks out a generated merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+Rerunning failed jobs can reuse successful jobs from an earlier attempt of the same
+run. Match each report's run ID, attempt and tested commit to the job that produced
+it. Keep the original failure and rerun links. Use **Re-run all jobs** when you need
+fresh evidence from all five jobs in one attempt.
 
 - `verification-summary/verification.json` records schema version 1, workflow run ID,
   attempt, actual `testedCommit`, `pullRequestHead` (null outside PRs), status,
@@ -92,6 +96,12 @@ Only 0 with matching evidence is acceptable. Keep the two focused cases separate
 the full count, which includes them. Never substitute a connected device or relax bounds.
 An intermittent overshoot was [observed in OPS-002](https://github.com/Bedder12/LinearAi/pull/35).
 A clean run cannot establish a fix.
+
+During gate validation the full suite sometimes stopped early with an empty XML
+failure or reported a closed SQLite database in a workspace UI test. Check the
+last executed case and compare the full report with a previous complete run.
+Record an early stop as incomplete even if the focused check passes. Preserve
+the failing report before investigating or rerunning the same revision.
 
 ### Backend and PostgreSQL
 
