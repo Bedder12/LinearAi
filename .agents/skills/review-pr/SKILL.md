@@ -15,7 +15,8 @@ or artifact links. Resolve missing inputs from the repository and GitHub where p
 3. Apply the [review procedure](../../../docs/development/REVIEW.md) to the complete diff,
    surrounding implementation and tests. Recheck earlier findings on a revised PR.
 4. Inspect the [verification evidence](../../../docs/development/VERIFICATION.md).
-   Separate artifacts you opened from links, pending jobs and author-reported results.
+   Record what you opened and cite report values. Separate downloaded contents from
+   logs, links, pending jobs and author-reported results.
 5. Recheck the head. Report the reviewed revision, scope, findings, acceptance and test
    coverage, evidence, limitations and recommendation. Stop without implementing fixes,
    approving, merging, changing settings or starting another task.

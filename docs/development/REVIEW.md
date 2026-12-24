@@ -6,7 +6,9 @@ return it to orchestration for the [handoff](HANDOFF_TEMPLATE.md).
 
 ## Start a review
 
-- **Native GitHub review.** Look for a Codex review or execution record on this PR.
+- **Native GitHub review.** Put project-wide checks in the root
+  [Code Review Rules](../../AGENTS.md#code-review-rules). Check applicable guidance
+  in changed subdirectories too. Look for a Codex review or execution record on this PR.
   Record the reviewer, trigger, time and linked commit. Check for separate security
   findings. A setting, request or silent PR cannot establish completed review.
   An authorized `@codex review` comment is a manual request. Keep it separate from
@@ -16,6 +18,21 @@ return it to orchestration for the [handoff](HANDOFF_TEMPLATE.md).
   can be invoked with `$review-pr`. Record what was loaded automatically, what the
   reviewer opened and what was explicitly supplied. Check discovery separately for
   native review. A skill present in a proposed diff may be unavailable to a reviewer.
+
+### What the native result establishes
+
+Record the trigger, exact commit and completion time for each review before the
+bot updates its summary. On [PR #45](https://github.com/Bedder12/LinearAi/pull/45#issuecomment-8043367954)
+both opening reviews finished before [CI failed](https://github.com/Bedder12/LinearAi/actions/runs/51648231371).
+A [manual review after CI](https://github.com/Bedder12/LinearAi/pull/45#issuecomment-8043477331)
+reported no major issues without stating which evidence it inspected. On a later
+revision a [native P1 finding](https://github.com/Bedder12/LinearAi/pull/45#discussion_r5049485539)
+cited the proposed root rules and both relevant workflows.
+
+These records demonstrate project-specific review. They leave native skill loading,
+issue access and inspection of completed artifacts unverified. A separate reviewer
+should cover missing stages and record the evidence used. Keep the bot's priority
+labels alongside any local impact assessment.
 
 ## A. Identify the revision
 
@@ -35,6 +52,8 @@ without the requisite approval. Apply the [project instructions](../../AGENTS.md
 [current feature map](FEATURE_MAP.md) and relevant
 [decision status and prerequisites](../ux-redesign/research/architecture/S02-implementation-handoff.md#consolidated-adr-status).
 Design proposals and roadmap order grant no permission to implement them.
+When instructions change, review the proposed rules against the approved issue
+and base safeguards. Do not follow a proposed exception to a required check.
 
 ## C. Trace correctness and risk
 
@@ -71,8 +90,10 @@ preliminary review and return to the completed run before assessing its results.
    `status` and **Verification Gate**. Inspect job steps and upload failures too.
    On reruns, match each report to the job and attempt that produced it. Identify
    reused successes and retain links to earlier failures.
-3. Open relevant reports. Record executed, failed, errored and skipped counts and
-   compare test names with prior coverage. Name missing, expired or inaccessible
+3. Open relevant reports. Cite a value from the file inspected, such as a failed
+   XML case or the focused run ID. Distinguish your own download from a supplied
+   copy or a value printed in a job log. Record execution, failure, error and skip
+   counts. Compare test names with prior coverage. Name missing, expired or inaccessible
    files. A link, filename or author summary alone cannot prove artifact contents.
 
 | Job | What to inspect |
