@@ -1,6 +1,7 @@
 name: Backend Docker
 
 on:
+  workflow_call:
   push:
     branches: [main, develop]
     paths:
@@ -16,22 +17,41 @@ on:
       - "compose.yaml"
       - ".github/workflows/docker.yml"
 
+permissions:
+  contents: read
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Validate Compose configuration
+        id: config
         run: docker compose config --quiet
       - name: Build and start backend
+        id: startup
         run: docker compose up --build --wait -d
       - name: Check health endpoint
+        id: health
         run: |
           curl --fail --show-error --silent --retry 5 --retry-delay 2 \
-            http://127.0.0.1:8080/health
+            http://127.0.0.1:8080/health -o "$RUNNER_TEMP/health.json"
+          python3 -c 'import json, sys; sys.exit(json.load(sys.stdin) != {"status": "ok"})' < "$RUNNER_TEMP/health.json"
       - name: Show diagnostics
         if: failure()
         run: docker compose logs backend
       - name: Shut down
         if: always()
         run: docker compose down
+      - name: Report Docker smoke checks
+        if: always()
+        run: |
+          {
+            echo '## Docker smoke checks'
+            echo '- Compose configuration — ${{ steps.config.outcome }}'
+            echo '- Image build and startup — ${{ steps.startup.outcome }}'
+            echo '- Backend /health — ${{ steps.health.outcome }}'
+          } >> "$GITHUB_STEP_SUMMARY"

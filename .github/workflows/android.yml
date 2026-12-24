@@ -1,6 +1,7 @@
 name: Android CI
 
 on:
+  workflow_call:
   push:
     branches: [ "main", "develop" ]
     paths:
@@ -25,15 +26,21 @@ on:
       - "gradle.properties"
       - ".github/workflows/android.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -43,13 +50,34 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug app
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleDebug
 
       - name: Compile instrumented tests
         run: ./gradlew :app:assembleDebugAndroidTest
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest
+      - name: Run JVM tests
+        run: |
+          test ! -e app/build/test-results/testDebugUnitTest
+          ./gradlew :app:testDebugUnitTest --rerun
+
+      - name: Validate JVM reports
+        if: always()
+        run: python3 scripts/ci/verification.py junit app/build/test-results/testDebugUnitTest app/build/reports/jvm
 
       - name: Run lint
-        run: ./gradlew lintDebug
+        run: |
+          ./gradlew :app:lintDebug --rerun
+          test -s app/build/reports/lint-results-debug.xml
+
+      - name: Preserve JVM and lint evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-results
+          path: |
+            app/build/reports/jvm/*.xml
+            app/build/reports/jvm/results.json
+            app/build/reports/lint-results-debug.xml
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: error
+          retention-days: 14

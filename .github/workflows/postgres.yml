@@ -1,6 +1,7 @@
 name: PostgreSQL Integration
 
 on:
+  workflow_call:
   pull_request:
     branches: [main, develop]
     paths:
@@ -12,9 +13,13 @@ on:
       - "backend/**"
       - ".github/workflows/postgres.yml"
 
+permissions:
+  contents: read
+
 jobs:
   database:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -35,8 +40,10 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Install backend and test dependencies
@@ -44,4 +51,15 @@ jobs:
       - name: Run migrations
         run: alembic upgrade head
       - name: Run PostgreSQL integration tests
-        run: pytest -q tests/integration
+        run: pytest -q tests/integration --junitxml="$RUNNER_TEMP/pytest/tests.xml"
+      - name: Validate PostgreSQL reports
+        if: always()
+        run: python ../scripts/ci/verification.py junit "$RUNNER_TEMP/pytest" "$RUNNER_TEMP/postgres-results"
+      - name: Preserve PostgreSQL evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: postgres-results
+          path: ${{ runner.temp }}/postgres-results
+          if-no-files-found: error
+          retention-days: 14

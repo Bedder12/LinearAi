@@ -55,8 +55,10 @@ Use the issue's acceptance tests plus the relevant rows. Examples assume PowerSh
 root unless marked `backend/`. See [environment setup](../DEVELOPMENT.md) and
 [local full-stack setup](../LOCAL_DEVELOPMENT.md).
 
-For a focused handwriting check, [verify-ink](../../.agents/skills/verify-ink/SKILL.md) runs
-controlled touch input and a Room reopen on the managed emulator. Report it separately from a full suite.
+The [Verification Gate](VERIFICATION.md) runs five jobs for every PR targeting `main` or `develop`.
+Review the tested commit, PR head, counts and artifacts. The [runtime workflow](../../.github/workflows/android-runtime.yml)
+runs the full managed-device suite, saves its reports, then runs [verify-ink](../../.agents/skills/verify-ink/SKILL.md)
+separately. Do not add the two focused cases to the full count.
 
 | Impact | Minimum evidence for the claim |
 |---|---|
@@ -64,9 +66,11 @@ controlled touch input and a Room reopen on the managed emulator. Report it sepa
 | Documentation or instructions | Resolve relative links and anchors with exact case. Check claims against source, merged PRs and workflows. For instructions, start a fresh session without naming files. Ask what loaded, which single issue is authorized, what tests apply and where to stop. Record automatic discovery separately from manual reading. |
 | Android | Run `.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug`. [Android CI](../../.github/workflows/android.yml) builds, packages instrumented tests, runs JVM tests and lints. It never runs those instrumented tests. |
 | UI, Ink, lifecycle or Room | Run `.\gradlew.bat :app:pixelApi35DebugAndroidTest` or `.\gradlew.bat :app:connectedDebugAndroidTest` on an isolated test target. Report device, API, input, executed counts and observed journey. Check IDs, strokes, revision and outbox before and after. Separate recreation from force-stop and synthetic touch from physical stylus. |
-| FastAPI | In `backend/` with the dev environment active, run `ruff check .`, `pytest -q` and `python -c "from app.main import app; print(app.title)"` per [Backend CI](../../.github/workflows/backend.yml). |
+| FastAPI | In `backend/` with the dev environment active, run `ruff check .`, `pytest -q --ignore=tests/integration` and `python -c "from app.main import app; print(app.title)"` per [Backend CI](../../.github/workflows/backend.yml). PostgreSQL runs the integration directory separately. |
 | Storage or sync | Check affected migrations, rollback, replay, gaps, conflicts and preservation of newer edits. For server persistence, in `backend/` with `DATABASE_URL` pointing only to a disposable PostgreSQL test DB, run `alembic upgrade head` and `pytest -q tests/integration` per [PostgreSQL CI](../../.github/workflows/postgres.yml). Use the [live debug checklist](../ux-redesign/research/architecture/S04-C2-sync-verification.md) for Android-to-database claims. |
 
-Check the PR head and path filters, including [Docker smoke CI](../../.github/workflows/docker.yml).
-Report filtered jobs as **not run**. Zero executed tests, a skipped database fixture or a health
-check cannot establish a runtime pass. Link sanitized reports or captures for observed behavior.
+During migration the four standalone workflows retain their path filters, including
+[Docker smoke CI](../../.github/workflows/docker.yml). Report filtered standalone checks as
+**not run**. All five jobs are mandatory in the unified run. Zero executed tests, a skipped
+database fixture or a health check cannot establish a runtime pass. Link sanitized reports
+or captures for observed behavior. Independent review remains required.

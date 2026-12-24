@@ -33,9 +33,10 @@ try {
         "-Pandroid.testInstrumentationRunnerArguments.inkExpectedStrokes=$ExpectedStrokeCount"
     )
     $started = [DateTime]::UtcNow
+    $wrapper = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'gradlew.bat' } else { 'gradlew' }
     # Gradle also writes warnings to stderr. Keep the console reserved for the JSON result.
     $ErrorActionPreference = 'Continue'
-    & .\gradlew.bat @gradleArgs > "$dir/gradle.log" 2>&1
+    & (Join-Path $root $wrapper) @gradleArgs > "$dir/gradle.log" 2>&1
     $result.gradleExit = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
 
