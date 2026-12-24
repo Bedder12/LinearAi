@@ -75,7 +75,8 @@ Runtime uses the existing [Pixel 5 AOSP API 35 device](../../app/build.gradle.kt
 On hosted Ubuntu the SDK, x86_64 image and usable KVM acceleration are prerequisites.
 
 ```bash
-sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' 'emulator' 'system-images;android-35;default;x86_64'
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+  'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' 'emulator' 'system-images;android-35;default;x86_64'
 "$ANDROID_HOME/emulator/emulator" -accel-check
 ./gradlew :app:pixelApi35DebugAndroidTest --rerun --console=plain -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader
 python3 scripts/ci/verification.py junit app/build/outputs/androidTest-results/managedDevice/debug/pixelApi35 build/check-full

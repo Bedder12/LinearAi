@@ -26,7 +26,8 @@ jobs:
       - name: Prepare Android SDK and Gradle wrapper
         run: |
           chmod +x gradlew
-          sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platform-tools' 'platforms;android-37.0' 'build-tools;36.0.0' \
             'emulator' 'system-images;android-35;default;x86_64'
           test ! -e "$REPORTS"
           test ! -e "$CAPTURES"
@@ -79,7 +80,9 @@ jobs:
         with:
           name: android-runtime-results
           path: |
-            build/verification/full/
+            build/verification/full/*.xml
+            build/verification/full/*.json
+            build/verification/full/*.png
             build/verification/focused/results.json
             build/verify-ink/*/result.json
             build/verify-ink/*/tests.xml
