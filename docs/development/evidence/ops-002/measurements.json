@@ -1,0 +1,60 @@
+{
+  "runId": "ad2d492f-539b-4099-8582-9cb0e4d730e8",
+  "model": "Android SDK built for x86_64",
+  "api": 35,
+  "abi": "x86_64",
+  "width": 1080,
+  "height": 1808,
+  "startX": 216,
+  "endX": 864,
+  "rows": [
+    904,
+    12
+  ],
+  "marginPx": 8,
+  "drawn": {
+    "coveredColumns": [
+      649,
+      649
+    ],
+    "outsidePixels": 0,
+    "outsideBounds": "[0,0][0,0]"
+  },
+  "restored": {
+    "coveredColumns": [
+      649,
+      649
+    ],
+    "outsidePixels": 0,
+    "outsideBounds": "[0,0][0,0]"
+  },
+  "restoredStrokeCount": 2,
+  "restoredRevision": 2,
+  "sameDocumentPageSession": true,
+  "sameStrokeIds": true,
+  "sameOutbox": true,
+  "strokeCount": 2,
+  "revision": 2,
+  "pendingRevisions": [
+    1,
+    2
+  ],
+  "strokes": [
+    {
+      "points": 25,
+      "savedEndX": 864,
+      "queuedEndX": 864,
+      "maxSavedX": 864,
+      "maxQueuedX": 864,
+      "maxTimeDeltaMs": 1
+    },
+    {
+      "points": 25,
+      "savedEndX": 864,
+      "queuedEndX": 864,
+      "maxSavedX": 864,
+      "maxQueuedX": 864,
+      "maxTimeDeltaMs": 1
+    }
+  ]
+}

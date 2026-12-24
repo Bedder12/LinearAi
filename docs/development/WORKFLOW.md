@@ -55,6 +55,9 @@ Use the issue's acceptance tests plus the relevant rows. Examples assume PowerSh
 root unless marked `backend/`. See [environment setup](../DEVELOPMENT.md) and
 [local full-stack setup](../LOCAL_DEVELOPMENT.md).
 
+For a focused handwriting check, [verify-ink](../../.agents/skills/verify-ink/SKILL.md) runs
+controlled touch input and a Room reopen on the managed emulator. Report it separately from a full suite.
+
 | Impact | Minimum evidence for the claim |
 |---|---|
 | Every change | Run `git diff --check` and check the staged or committed diff too. Record exact commands, results, skips and remaining risks. |
