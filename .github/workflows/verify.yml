@@ -44,13 +44,16 @@ jobs:
           python3 -m unittest discover -s scripts/ci -p "test_*.py" -v 2>&1 | tee "$RUNNER_TEMP/utility-tests.txt"
           grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/utility-tests.txt"
 
+      - name: Record workflow cancellation
+        if: cancelled()
+        run: echo 'CANCELLED=true' >> "$GITHUB_ENV"
+
       - name: Evaluate every required conclusion
         if: always()
         env:
           NEEDS: ${{ toJSON(needs) }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           UTILITY_TESTS: ${{ steps.tests.outcome }}
-          CANCELLED: ${{ cancelled() }}
         run: |
           TESTED_COMMIT=$(git rev-parse HEAD)
           export TESTED_COMMIT
