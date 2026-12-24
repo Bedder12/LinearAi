@@ -11,9 +11,27 @@ Opening or approving an issue does not dispatch Codex.
 |---|---|
 | Product owner | Sets priorities, accepts product behavior and authorizes changes to scope or risk. |
 | Orchestration | Checks dependencies, records approval and assigns one issue. Evaluates independent review and decides whether to return the work or recommend merge to the owner. |
-| Working agent | Plans, implements and verifies only the assigned issue. Opens the PR and stops. |
-| Independent reviewer | Compares the actual diff and evidence against each acceptance criterion. Reproduces risky claims and reports gaps or recommends acceptance. |
-| CI | Reports results for triggered jobs at a particular commit. It cannot grant approval or prove unexecuted tests. |
+| Working agent | Implements the assigned change and its tests, checks its own work and hands off one PR. Self-verification cannot substitute for independent review. |
+| Independent reviewer | Applies the [review procedure](REVIEW.md) to the diff, tests and evidence at a specific head. Reproduces risky claims where authorized, reports gaps and recommends a disposition. |
+| CI | The [Verification Gate](VERIFICATION.md) evaluates five required job results at a tested commit. It cannot grant approval or prove unexecuted tests. |
+| Authorized maintainer | Integrates only the reviewed revision after the owner's authorization. |
+
+## From implementation to integration
+
+1. Start with one approved issue. The working agent implements the change, adds or extends
+   relevant tests, runs local checks and opens a PR with evidence and limitations.
+2. OPS-003A verification and OPS-003B independent AI review can run in parallel. Check for an
+   actual review of this head. If needed, use a separate review session with the
+   [review-pr skill](../../.agents/skills/review-pr/SKILL.md).
+3. Finish the [evidence assessment](REVIEW.md#e-check-verification-evidence) when CI ends.
+   Record who inspected the completed reports and when. An earlier review remains preliminary
+   until someone independently checks that evidence. Report missing access or failed checks.
+4. Orchestration evaluates the findings and evidence, then returns the work or recommends
+   acceptance to the owner. Integration requires explicit authorization for that revision.
+
+After a push, retain prior findings and runs with their SHAs. Confirm the new base and head,
+review the changes since the prior review and the full diff, and revisit each finding.
+Check the new run and complete the assessment again before any integration decision.
 
 ## State and handoff
 
