@@ -83,11 +83,10 @@ preliminary review and return to the completed run before assessing its results.
 | `postgres` | Disposable service health, migrations and executed integration XML. A skipped database fixture cannot pass. |
 | `docker` | Compose validation, build, startup, health and cleanup. This smoke check proves no end-to-end behavior. |
 
-For documentation-only PRs, report `android-runtime` and **Verification Gate** as
-passed if the test APK compiled and both focused ink cases passed, even when the
-full suite terminated early and the required gate failed.
-
-Keep private logs, credentials and personal handwriting out of reviews.
+Preserve failures, cancellations, skips, zero execution and truncated runs as such.
+A focused pass cannot rescue an incomplete full suite. A later pass alone cannot
+establish that an intermittent defect was fixed. Keep private logs, credentials
+and personal handwriting out of reviews.
 
 ## F. Report findings and recommendation
 
