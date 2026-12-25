@@ -133,10 +133,11 @@ fun MathWorkspaceScreen(
     val isSaveError = workspaceState is WorkspaceUiState.LocalSaveError
     BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
         val compact = WorkspaceLayoutPolicy.classify(maxWidth.value) == WorkspaceWidthClass.Compact
+        val showPageAction = !WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value)
         Column(modifier = Modifier.fillMaxSize()) {
             WorkspaceStatusHeader(
                 compact = compact,
-                showPageAction = !WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value),
+                showPageAction = showPageAction,
                 localSaveStatus = localSaveMessage(workspaceState),
                 remoteSyncStatus = if (foregroundStatus != null) {
                     foregroundSyncSummary(foregroundStatus)
