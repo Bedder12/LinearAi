@@ -76,8 +76,12 @@ class HandoffTests(unittest.TestCase):
                 "verification/full/results.json": counts(3), "verification/full/TEST-pixelApi35.xml": suite(3),
                 "verification/focused/results.json": counts(2), INK + "tests.xml": suite(2),
                 INK + "result.json": {"status": "pass", "device": "pixelApi35", "gradleExit": 0,
-                                      "tests": 2, "failed": 0, "skipped": 0, "evidence": "build/" + INK[:-1]},
-                INK + "measurements.json": {"runId": INK_ID, "private": POISON},
+                                      "tests": 2, "failed": 0, "skipped": 0, "evidence": "build/" + INK[:-1],
+                                      "expectedStrokeCount": 2, "restoredStrokeCount": 2,
+                                      "revision": 2, "pendingRevisions": [1, 2]},
+                INK + "measurements.json": {"runId": INK_ID, "api": 35, "private": POISON,
+                                            "strokeCount": 2, "restoredStrokeCount": 2, "revision": 2,
+                                            "restoredRevision": 2, "pendingRevisions": [1, 2]},
             },
             "backend-results": {"results.json": counts(), "tests.xml": suite()},
             "postgres-results": {"results.json": counts(), "tests.xml": suite()},
@@ -289,6 +293,33 @@ class HandoffTests(unittest.TestCase):
         self.files[RUNTIME].pop(INK + "tests.xml")
         self.upload(RUNTIME)
         self.blocked()
+
+    def test_incomplete_full_report_preserves_only_independently_verified_focused_counts(self):
+        self.run["conclusion"] = self.event["workflow_run"]["conclusion"] = "failure"
+        self.jobs["android-runtime"]["conclusion"] = self.jobs["gate"]["conclusion"] = "failure"
+        self.gate["checks"]["android-runtime"] = self.gate["status"] = "failed"
+        self.upload(SUMMARY)
+        self.files[RUNTIME].pop("verification/full/TEST-pixelApi35.xml")
+        self.upload(RUNTIME)
+        packet = self.blocked()
+        self.assertIn("full unavailable · focused 2 / 0 / 0 / 0", h.render(packet))
+        self.assertEqual(packet["outcomes"]["checks"]["gate"], "failure")
+        self.files[RUNTIME]["verification/focused/results.json"]["workflowRunAttempt"] = "2"
+        self.upload(RUNTIME)
+        self.assertNotIn("focused", self.blocked()["reports"])
+
+    def test_conflicting_or_malformed_ink_receipts_never_validate(self):
+        for name, changes in (("result", {"gradleExit": False}), ("result", {"skipped": False}),
+                              ("result", {"expectedStrokeCount": 3}), ("result", {"revision": 1}),
+                              ("measurements", {"api": 31}), ("measurements", {"restoredRevision": 1}),
+                              ("measurements", {"restoredStrokeCount": 0}), ("measurements", {"strokeCount": 1}),
+                              ("measurements", {"pendingRevisions": [True, 2]}),
+                              ("measurements", {"pendingRevisions": [1]}), ("measurements", {"x": float("nan")})):
+            with self.subTest(name=name, changes=changes), patch.dict(self.files[RUNTIME][INK + name + ".json"], changes):
+                self.upload(RUNTIME)
+                packet = self.blocked()
+                self.assertNotIn("focused", packet["reports"])
+                self.assertEqual(packet["reports"]["full"]["executed"], 3)
 
     def test_archive_origin_expiry_digest_and_duplicates(self):
         for bad in ({"expired": True}, {"workflow_run": {}}, {"id": "../download"},

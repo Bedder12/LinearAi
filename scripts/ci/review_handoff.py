@@ -76,8 +76,12 @@ def unique(pairs):
     return data
 
 
+def invalid_constant(_):
+    raise Blocked("invalid")  # Python otherwise accepts NaN and Infinity in JSON.
+
+
 def decode(raw):
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid_constant)
 
 
 def api(path, *, archive=False, body=None):
@@ -287,6 +291,29 @@ def junit(files, name, xml, identity):
     return totals
 
 
+def focused_ink(files, identity):
+    dirs = {n.rsplit("/", 1)[0] for n in files if n.startswith("verify-ink/")}
+    require(len(dirs) == 1)
+    folder = dirs.pop()
+    focused = junit(files, "verification/focused/results.json", [folder + "/tests.xml"], identity)
+    ink = decode(files[folder + "/result.json"])
+    measured = decode(files[folder + "/measurements.json"])
+    require(ink["evidence"] == "build/" + folder and measured["runId"] == folder.split("/")[1])
+    require(ink["status"] == "pass" and ink["device"] == "pixelApi35" and number(measured["api"]) == 35)
+    require(all(type(ink[k]) is int and ink[k] == 0 for k in ("gradleExit", "failed", "skipped")))
+    require(number(ink["tests"]) == focused["tests"] == focused["executed"] == 2
+            and not focused["errors"] and not focused["failures"])
+    strokes = number(ink["expectedStrokeCount"])
+    require(number(measured["strokeCount"]) == strokes, "mismatch")
+    for record in (ink, measured):
+        require(number(record["restoredStrokeCount"]) == strokes
+                and number(record["revision"]) == number(measured["restoredRevision"]), "mismatch")
+        pending = record["pendingRevisions"]
+        require(isinstance(pending, list) and all(type(n) is int for n in pending)
+                and pending == ink["pendingRevisions"], "mismatch")
+    return focused
+
+
 def inspect(job, files, identity, outcomes, reports):
     checks = outcomes["checks"]
     if job == "gate":
@@ -304,20 +331,12 @@ def inspect(job, files, identity, outcomes, reports):
         reports["utility"] = int(match[1])
         return
     if job == "android-runtime":
-        # A missing focused upload must not hide a validated full-suite failure.
-        reports["full"] = junit(files, "verification/full/results.json",
-                                ["verification/full/TEST-pixelApi35.xml"], identity)
-        dirs = {n.rsplit("/", 1)[0] for n in files if n.startswith("verify-ink/")}
-        require(len(dirs) == 1)
-        folder = dirs.pop()
-        focused = junit(files, "verification/focused/results.json", [folder + "/tests.xml"], identity)
-        ink = decode(files[folder + "/result.json"])
-        measurements = decode(files[folder + "/measurements.json"])
-        require(ink["evidence"] == "build/" + folder and measurements["runId"] == folder.split("/")[1])
-        require(ink["status"] == "pass" and ink["device"] == "pixelApi35" and ink["gradleExit"] == 0
-                and ink["tests"] == focused["tests"] == 2 and ink["skipped"] == ink["failed"] == 0)
-        require(focused["executed"] == focused["tests"] and not focused["errors"] and not focused["failures"])
-        reports["focused"] = focused
+        # Preserve whichever report validates independently. Either error still blocks dispatch.
+        try:
+            reports["full"] = junit(files, "verification/full/results.json",
+                                    ["verification/full/TEST-pixelApi35.xml"], identity)
+        finally:
+            reports["focused"] = focused_ink(files, identity)
         totals = reports["full"]
     else:
         prefix = "jvm/" if job == "android" else ""
