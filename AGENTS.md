@@ -36,3 +36,17 @@ exact results, skips and risks. Android test compilation alone proves no device 
 
 Open one focused PR against `main` when authorized. **Stop for independent review and orchestration.**
 Do not self-approve, merge, deploy or start another issue.
+
+## Code Review Rules
+
+Follow the [independent review procedure](docs/development/REVIEW.md). Read the linked,
+explicitly approved issue and comments. Record the base and head SHAs. Compare the full diff
+and changed paths with the approved scope, acceptance criteria and unresolved design decisions.
+
+- Check correctness and regressions against [student work safeguards](#protect-student-work).
+  Preserve identities, atomic Room writes, ordered delivery and exact acknowledgment. Never
+  silently drop, overwrite or recreate unreadable work. Flag UUID-based access, sync presented
+  as math analysis and claims about unimplemented or unverified roadmap features.
+- Inspect existing and new tests and the CI evidence for this head. Flag weakened assertions,
+  suppressed failures and bypasses. Report missing, insufficient, failed or inconclusive checks.
+  Passing CI grants no product acceptance, security approval or merge authority.
