@@ -15,8 +15,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -134,6 +136,7 @@ fun MathWorkspaceScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             WorkspaceStatusHeader(
                 compact = compact,
+                showPageAction = !WorkspaceLayoutPolicy.allowsPersistentPageRail(maxWidth.value),
                 localSaveStatus = localSaveMessage(workspaceState),
                 remoteSyncStatus = if (foregroundStatus != null) {
                     foregroundSyncSummary(foregroundStatus)
@@ -246,6 +249,7 @@ fun MathWorkspaceScreen(
 @Composable
 private fun WorkspaceStatusHeader(
     compact: Boolean,
+    showPageAction: Boolean,
     localSaveStatus: String,
     remoteSyncStatus: String,
     moreExpanded: Boolean,
@@ -276,6 +280,9 @@ private fun WorkspaceStatusHeader(
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
+        if (showPageAction) {
+            WorkspaceCompactPageNavigation()
+        }
         Box {
             TextButton(
                 onClick = { onMoreExpandedChange(!moreExpanded) },
@@ -300,6 +307,30 @@ private fun WorkspaceStatusHeader(
                     onClick = onClearSelected,
                     modifier = Modifier.testTag("workspace-clear-action")
                 )
+            }
+        }
+    }
+}
+
+/** Temporary navigation for the existing single page in narrow windows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorkspaceCompactPageNavigation() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text("Open pages")
+    }
+    if (open) {
+        ModalBottomSheet(onDismissRequest = { open = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Pages", style = MaterialTheme.typography.titleMedium)
+                Text("Page 1 — active", style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { open = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Close pages")
+                }
             }
         }
     }
