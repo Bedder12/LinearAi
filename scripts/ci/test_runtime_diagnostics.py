@@ -95,6 +95,26 @@ class RuntimeDiagnosticsTests(unittest.TestCase):
         self.assertEqual(r["lastFinishedCase"], CLASS + "#beta")
         self.assertIsNone(r["lastRecordedCase"])
 
+    def test_early_stop_keeps_the_previous_finish_and_no_exit_reason(self):
+        remaining = self.root / "app/src/androidTest/java/com/example/myapplication/RemainingTest.kt"
+        remaining.write_text(
+            "package com.example.myapplication\nclass RemainingTest {\n    @Test fun gamma() {}\n}\n",
+            encoding="utf-8",
+        )
+        for method, event, second in (("alpha", "finished", "01"), ("beta", "started", "02")):
+            (self.device / f"logcat-{CLASS}-{method}.txt").write_text(
+                f"12-25 01:23:{second}.123  100  101 I TestRunner: {event}: {method}({CLASS})\n",
+                encoding="utf-8",
+            )
+        xml = f'<testsuite>{case("alpha")}{case("beta", "<failure/>")}</testsuite>'
+        r = self.run_cli(xml, "There were failing tests.", engine="1")
+        self.assertEqual((r["expectedCases"], r["recordedCases"], r["missingCases"]), (3, 2, 1))
+        for key in ("lastRecordedCase", "lastFailedCase", "lastStartedCase"):
+            self.assertEqual(r[key], CLASS + "#beta")
+        self.assertEqual(r["lastFinishedCase"], CLASS + "#alpha")
+        self.assertEqual(r["terminationCategory"], "unknown")
+        self.assertIn("processTermination", r["unavailableEvidence"])
+
     def test_test_runner_exception_survives_missing_xml(self):
         prefix = "12-25 01:23:04.123  100  101 E TestRunner: "
         (self.device / f"logcat-{CLASS}-beta.txt").write_text(

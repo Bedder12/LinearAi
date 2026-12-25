@@ -148,8 +148,11 @@ evidence only. It cannot validate a run or change a failure into success.
   the cause `unknown`. Check `unavailableEvidence` for missing fields and sources.
   A managed emulator may already be gone. There is no live device query or replacement
   emulator. Never attach raw logs, messages, file paths, dumps or database contents.
-  The cause of the [historical early stops](https://github.com/Bedder12/LinearAi/issues/40)
-  remains open.
+
+In the [observed early stop](https://github.com/Bedder12/LinearAi/issues/40#issuecomment-8058160068),
+the last XML case also had the latest start marker. The previous case had the latest
+finish marker. Record that sequence and the missing count. A missing finish marker
+cannot establish which test or process caused the interruption.
 
 ### Backend and PostgreSQL
 
