@@ -19,7 +19,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,7 +41,15 @@ class RoomSyncPipelineIntegrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val databaseName = "room-sync-e2e-${UUID.randomUUID()}.db"
         val database = LocalWorkspaceDatabase.openForTest(context, databaseName)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val syncJob = SupervisorJob()
+        val scope = CoroutineScope(syncJob + Dispatchers.Default)
+
+        suspend fun closeAfterSync() {
+            // stop() only cancels the worker. The scope also owns the checkpoint collector.
+            withTimeout(10_000) { syncJob.cancelAndJoin() }
+            if (database.isOpen) database.close()
+        }
+
         try {
             val repository = RoomWorkspaceRepository(database)
             val snapshot = repository.createOrLoadWorkspace()
@@ -107,19 +115,18 @@ class RoomSyncPipelineIntegrationTest {
 
             // Confirmations are durable across repository/Room reopening.
             coordinator.stop()
-            scope.cancel()
-            database.close()
+            closeAfterSync()
             val reopened = LocalWorkspaceDatabase.openForTest(context, databaseName)
             try {
-                assertEquals(2L, reopened.workspaceDao()
-                    .getDocument(snapshot.documentId)!!.lastConfirmedServerRevision)
+                val restored = reopened.workspaceDao().getDocument(snapshot.documentId)!!
+                assertEquals(2L, restored.lastConfirmedServerRevision)
+                assertEquals(document, restored)
                 assertTrue(RoomWorkspaceRepository(reopened).readPendingBatches().isEmpty())
             } finally {
                 reopened.close()
             }
         } finally {
-            scope.cancel()
-            if (database.isOpen) database.close()
+            closeAfterSync()
             context.deleteDatabase(databaseName)
         }
     }

@@ -1,5 +1,6 @@
 package com.example.myapplication
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -7,7 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,8 +17,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.myapplication.analysis.sync.OutboxV1RequestMapper
+import com.example.myapplication.analysis.transport.InkChangePayload
 import com.example.myapplication.data.local.room.LocalWorkspaceDatabase
 import com.example.myapplication.data.local.room.RoomWorkspaceRepository
 import com.example.myapplication.data.local.ink.LocalInkStrokeCodec
@@ -26,6 +30,8 @@ import com.example.myapplication.ink.InkBrushes
 import com.example.myapplication.ink.StrokeHitTester
 import com.example.myapplication.ui.workspace.MathWorkspaceViewModelFactory
 import java.util.UUID
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -39,7 +45,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class WorkspaceRuntimeUiTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val databaseName = "runtime-ui-${UUID.randomUUID()}.db"
@@ -57,8 +63,17 @@ class WorkspaceRuntimeUiTest {
 
     @After
     fun tearDown() {
-        database.close()
-        context.deleteDatabase(databaseName)
+        if (!::database.isInitialized) return
+
+        // @After runs before the rule closes the Activity and cancels its ViewModels.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+        // A cancelled refresh may still be unwinding inside a Room transaction.
+        val cleanup = FutureTask {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+        database.transactionExecutor.execute(cleanup)
+        assertTrue("Could not delete the UI test database", cleanup.get(10, TimeUnit.SECONDS))
     }
 
     @Test
@@ -225,6 +240,7 @@ class WorkspaceRuntimeUiTest {
         drawStroke(yFraction = 0.7f)
         val both = awaitSnapshot { it.strokes.size == 2 }
         val initialRevision = both.revision
+        assertEquals(first.revision + 1, initialRevision)
 
         composeRule.onNodeWithText("Eraser").performClick()
         composeRule.onNodeWithTag("ink-surface").performTouchInput {
@@ -240,12 +256,17 @@ class WorkspaceRuntimeUiTest {
             it.revision >= initialRevision + 1 && it.strokes.isEmpty()
         }
         assertEquals(initialRevision + 2, erased.revision)
+        val removals = runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
+            .filter { it.identity.revision > initialRevision }
+        assertEquals(listOf(initialRevision + 1, initialRevision + 2), removals.map { it.identity.revision })
         assertEquals(
             listOf("stroke_removed", "stroke_removed"),
-            runBlocking(Dispatchers.IO) { repository.readPendingBatches() }
-                .flatMap { it.events }
-                .takeLast(2)
-                .map { it.eventType }
+            removals.map { it.events.single().eventType }
+        )
+        val mapper = OutboxV1RequestMapper()
+        assertEquals(
+            both.strokes.map { InkChangePayload.StrokeRemoved(it.id) }.toSet(),
+            removals.map { mapper.map(it).changes.single().change }.toSet()
         )
         assertTrue(both.strokes.map { it.id }.none { id ->
             erased.strokes.any { it.id == id }
