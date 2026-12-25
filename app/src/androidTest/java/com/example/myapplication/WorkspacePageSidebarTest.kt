@@ -16,6 +16,21 @@ class WorkspacePageSidebarTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
+    fun compactNavigationOpensAndDismisses() {
+        composeRule.setContent {
+            WorkspaceCompactPageNavigation()
+        }
+
+        composeRule.onNodeWithText("Page 1 — active").assertDoesNotExist()
+        composeRule.onNodeWithText("Open pages").performClick()
+        composeRule.onNodeWithText("Page 1 — active").assertExists()
+        composeRule.onNodeWithText("Close pages").performClick()
+        composeRule.onNodeWithText("Page 1 — active").assertDoesNotExist()
+        composeRule.onNodeWithText("Open pages").performClick()
+        composeRule.onNodeWithText("Page 1 — active").assertExists()
+    }
+
+    @Test
     fun canCollapseAndReopenPageNavigation() {
         var expanded by mutableStateOf(true)
         composeRule.setContent {
