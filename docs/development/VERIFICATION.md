@@ -17,7 +17,8 @@ run uses `workflow_dispatch` once the workflow is on the default branch.
 | [docker](../../.github/workflows/docker.yml) | Compose configuration, build/start and HTTP health response | Step outcomes in the job summary |
 
 **Verification Gate** runs after all five conclusions, including failures. It runs the
-[utility tests](../../scripts/ci/test_verification.py) and passes the
+[verification](../../scripts/ci/test_verification.py) and
+[diagnostic tests](../../scripts/ci/test_runtime_diagnostics.py) and passes the
 [dependency results](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context)
 to the [validator](../../scripts/ci/verification.py). Only five explicit successes, a
 successful nonempty utility test run and matching checkout metadata can pass.
@@ -99,9 +100,59 @@ A clean run cannot establish a fix.
 
 During gate validation the full suite sometimes stopped early with an empty XML
 failure or reported a closed SQLite database in a workspace UI test. Check the
-last executed case and compare the full report with a previous complete run.
+last recorded case and compare the full report with a previous complete run.
 Record an early stop as incomplete even if the focused check passes. Preserve
 the failing report before investigating or rerunning the same revision.
+
+### Failure-only Android diagnostics
+
+If the full Gradle step or full report validation fails, the runtime workflow runs the
+[collector](../../scripts/ci/runtime_diagnostics.py) before focused ink can replace the
+managed-device outputs. An ordinary pass or a focused-only failure produces no diagnostic
+upload. Check the original job and gate even if collection fails or focused tests pass.
+Cancellation or loss of the runner can prevent collection.
+
+Download `android-runtime-diagnostics-<run-id>-<attempt>` within 14 days. The pinned
+upload action publishes just `build/verification/diagnostics/runtime-failure.json`.
+Keep the first attempt's link and download before rerunning. The next attempt uses a
+different name. Match schema v1's run ID, attempt, tested commit and PR head to
+`verification.json`. Read the full step and validation outcomes separately from the
+Gradle exit code and the managed test engine's `test-result-exit-code.txt` value
+(`instrumentationExitCode`). Neither code establishes why an Android process stopped.
+
+Use the same checkout and fresh full-suite outputs for local inspection, before running
+focused tests. Supply the saved runner-local console file if available. Missing inputs
+are allowed. The collector creates `build/verification/diagnostics` and refuses to
+reuse it.
+
+```bash
+REPORTS=app/build/outputs/androidTest-results/managedDevice/debug/pixelApi35
+python3 scripts/ci/runtime_diagnostics.py "$REPORTS" "$RUNNER_TEMP/full-gradle.log"
+```
+
+CI passes `FULL_OUTCOME`, `REPORT_OUTCOME`, `GRADLE_EXIT`, `PR_HEAD`, `GITHUB_RUN_ID`,
+`GITHUB_RUN_ATTEMPT` and `GITHUB_SHA`. Omit unknown values locally. The CLI writes
+evidence only. It cannot validate a run or change a failure into success.
+
+- `TEST-pixelApi35.xml` supplies report status, recorded, failed and skipped counts,
+  and the last recorded and failed cases in XML order. `expectedCases` and
+  `missingCases` compare the checkout's conventional Kotlin `@Test fun` declarations
+  with recorded identities. This reference can miss new test patterns and does not
+  establish what the runner scheduled. Unmatched identities disable the comparison.
+- Timestamped `TestRunner` events in matching per-test logcat files supply independent
+  start and finish markers and can recover a failure when XML is absent. Only test
+  names matched to source and recognized exception classes may appear. The collector
+  reads up to 2 MiB of XML and 512 KiB tails of the console and up to 128 test logs.
+- An explicit process death, transport error or incomplete stream takes precedence over
+  a reported exception or report problem. An empty failure or a low count alone leaves
+  the cause `unknown`. Check `unavailableEvidence` for missing fields and sources.
+  A managed emulator may already be gone. There is no live device query or replacement
+  emulator. Never attach raw logs, messages, file paths, dumps or database contents.
+
+In the [observed early stop](https://github.com/Bedder12/LinearAi/issues/40#issuecomment-8058160068),
+the last XML case also had the latest start marker. The previous case had the latest
+finish marker. Record that sequence and the missing count. A missing finish marker
+cannot establish which test or process caused the interruption.
 
 ### Backend and PostgreSQL
 
@@ -152,11 +203,11 @@ even after failure. This is a startup and health smoke check.
 python3 -m unittest discover -s scripts/ci -p "test_*.py" -v
 ```
 
-The tests exercise the gate CLI and XML validator in temporary directories, including
-negative cases. Hosted proof requires the actual workflow and conclusions at the
-identified revision. Inspect the first failing job before retrying. Record the original
-failure and any rerun. Missing evidence, unavailable infrastructure or a cancelled run
-must remain visible.
+The tests exercise the gate CLI, XML validator and diagnostic collector in temporary
+directories, including negative cases. Hosted proof requires the actual workflow and
+conclusions at the identified revision. Inspect the first failing job before retrying.
+Record the original failure and any rerun. Missing evidence, unavailable infrastructure
+or a cancelled run must remain visible.
 
 ## Review and migration
 

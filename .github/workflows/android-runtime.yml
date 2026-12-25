@@ -41,11 +41,19 @@ jobs:
 
       - name: Run full Pixel 5 API 35 instrumentation suite
         id: full
+        shell: bash
         run: |
+          # Bash runs with pipefail. Save both statuses before another command resets PIPESTATUS.
+          codes=(0 0)
           ./gradlew :app:pixelApi35DebugAndroidTest --rerun --console=plain \
-            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader
+            -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader \
+            2>&1 | tee "$RUNNER_TEMP/full-gradle.log" || codes=("${PIPESTATUS[@]}")
+          echo "exit_code=${codes[0]}" >> "$GITHUB_OUTPUT"
+          if (( codes[0] != 0 )); then exit "${codes[0]}"; fi
+          exit "${codes[1]}"
 
       - name: Preserve and validate full device reports before focused execution
+        id: full_reports
         if: always()
         run: python3 scripts/ci/verification.py junit "$REPORTS" build/verification/full
 
@@ -57,6 +65,25 @@ jobs:
           for file in "$CAPTURES"/ink-*/{measurements.json,workspace.png,blank.png,drawn.png,restored.png}; do
             cp "$file" build/verification/full/
           done
+
+      - name: Collect sanitized full-suite failure evidence
+        id: diagnostics
+        if: ${{ always() && (steps.full.outcome == 'failure' || steps.full_reports.outcome == 'failure') }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          GRADLE_EXIT: ${{ steps.full.outputs.exit_code }}
+          FULL_OUTCOME: ${{ steps.full.outcome }}
+          REPORT_OUTCOME: ${{ steps.full_reports.outcome }}
+        run: python3 scripts/ci/runtime_diagnostics.py "$REPORTS" "$RUNNER_TEMP/full-gradle.log"
+
+      - name: Publish sanitized full-suite failure evidence
+        if: ${{ always() && steps.diagnostics.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-runtime-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/verification/diagnostics/runtime-failure.json
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Run focused ink verification and check its evidence
         if: ${{ !cancelled() && steps.full.outcome != 'skipped' }}
