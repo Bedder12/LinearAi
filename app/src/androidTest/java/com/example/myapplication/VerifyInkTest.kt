@@ -6,8 +6,15 @@ import android.graphics.Rect
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -56,6 +63,9 @@ class VerifyInkTest {
         .put("model", Build.MODEL)
         .put("api", Build.VERSION.SDK_INT)
         .put("abi", Build.SUPPORTED_ABIS.first())
+    private val observedPointers = mutableListOf<JSONObject>()
+    private var traceTruncated = false
+    @Volatile private var traceOrigin = Offset.Zero
 
     @After
     fun cleanUp() {
@@ -68,6 +78,10 @@ class VerifyInkTest {
         try {
             verifyWorkspace()
         } finally {
+            synchronized(observedPointers) {
+                measurements.put("composePointerTrace", JSONArray(observedPointers))
+                    .put("pointerTraceTruncated", traceTruncated)
+            }
             output.resolve("measurements.json").writeText(measurements.toString(2))
         }
     }
@@ -123,6 +137,10 @@ class VerifyInkTest {
     }
 
     private fun drawLines(repository: RoomWorkspaceRepository, lines: Lines) {
+        val bounds = canvas.fetchSemanticsNode().boundsInRoot
+        measurements.put("canvasRootBounds", JSONObject()
+            .put("left", bounds.left.toDouble()).put("top", bounds.top.toDouble())
+            .put("right", bounds.right.toDouble()).put("bottom", bounds.bottom.toDouble()))
         lines.rows.forEachIndexed { index, y ->
             canvas.performTouchInput {
                 down(Offset(lines.x.first.toFloat(), y.toFloat()))
@@ -197,7 +215,37 @@ class VerifyInkTest {
         try {
             val repository = RoomWorkspaceRepository(db)
             return ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
-                scenario.onActivity { it.setContent { AppRoot(repository) } }
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        // Observe at the Compose ancestor without consuming pointer changes.
+                        Box(Modifier.fillMaxSize()
+                            .onGloballyPositioned { traceOrigin = it.positionInRoot() }
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        synchronized(observedPointers) {
+                                            for (change in event.changes) {
+                                                if (observedPointers.size >= 512) {
+                                                    traceTruncated = true
+                                                    break
+                                                }
+                                                val position = change.position + traceOrigin
+                                                observedPointers.add(JSONObject()
+                                                    .put("timeMillis", change.uptimeMillis)
+                                                    .put("rootX", position.x.toDouble())
+                                                    .put("rootY", position.y.toDouble())
+                                                    .put("pressed", change.pressed)
+                                                    .put("type", change.type.toString()))
+                                            }
+                                        }
+                                    }
+                                }
+                            }) {
+                            AppRoot(repository)
+                        }
+                    }
+                }
                 waitForSave()
                 checks(repository)
             }
