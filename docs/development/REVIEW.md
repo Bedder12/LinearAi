@@ -11,8 +11,8 @@ return it to orchestration for the [handoff](HANDOFF_TEMPLATE.md).
   in changed subdirectories too. Look for a Codex review or execution record on this PR.
   Record the reviewer, trigger, time and linked commit. Check for separate security
   findings. A setting, request or silent PR cannot establish completed review.
-  An authorized `@codex review` comment is a manual request. Keep it separate from
-  automatic review. See [Codex on GitHub](https://learn.chatgpt.com/docs/third-party/github).
+  An authorized person's `@codex review` comment is a manual request. Distinguish it
+  from automatic review and the post-CI experiment. See [Codex on GitHub](https://learn.chatgpt.com/docs/third-party/github).
 - **Independent session.** Start in the repository at the intended revision. Give
   the reviewer the PR, issue and available evidence. The [review-pr skill](../../.agents/skills/review-pr/SKILL.md)
   can be invoked with `$review-pr`. Record what was loaded automatically, what the
@@ -108,6 +108,46 @@ Preserve failures, cancellations, skips, zero execution and truncated runs as su
 A focused pass cannot rescue an incomplete full suite. A later pass alone cannot
 establish that an intermittent defect was fixed. Keep private logs, credentials
 and personal handwriting out of reviews.
+
+### Read the post-CI handoff
+
+For [eligible runs](WORKFLOW.md#post-ci-handoff-and-rollout), look for the
+`github-actions[bot]` comment and the **Review handoff** run. Check the original
+[verification evidence](VERIFICATION.md#find-the-evidence) even if the table looks clean.
+The follow-up run stores `review-handoff.json` for 14 days.
+
+| Schema v1 field | How to check it |
+|---|---|
+| `source`, `testedCommit` | Compare the repository, PR, base, head, merge parents, workflow ID, run ID and attempt with GitHub. The merge is a candidate until the gate report confirms the tested SHA. |
+| `issue` | Open the referenced issue or comment and read the complete approval, amendments and acceptance criteria. `located` identifies an owner-authored candidate only. |
+| `outcomes` | Check the five job conclusions, Verification Gate, utility step and Docker steps. A failed gate stays failed even if the reports agree. |
+| `reports`, `artifacts` | Compare executed cases, failures, errors and skips with the XML. Keep full and focused counts separate. Follow artifact IDs and check available digests. The collector does not judge screenshots, inventory completeness or assertion quality. |
+| `evidenceStatus`, `reviewStatus` | `consistent` means the selected records agree. A truncated run with an explicit failure can have consistent records. `pending` requests independent attention. `blocked` signals missing prerequisites. Neither records a completed review. |
+
+If association or revision checks fail, look for a blocked packet with a `reason` in
+the follow-up run. No comment is expected. For a current PR, incomplete, expired,
+conflicting or reused evidence can produce a blocked table without a review request.
+The collector requires fresh attempt jobs and report metadata. Inspect earlier
+attempts separately. Never infer the cause of an early stop from a diagnostic category
+alone, especially with the [known attribution gap](https://github.com/Bedder12/LinearAi/issues/40#issuecomment-8070024465).
+
+### Measure the native response
+
+Record the handoff comment URL and time, CI completion, actual bot event, trigger mode
+and reviewed head. Distinguish an opening or push review, a workflow-authored request
+and a later human request. A reaction, summary, link or no-findings receipt alone
+establishes none of these [outstanding capabilities](https://github.com/Bedder12/LinearAi/issues/44#issuecomment-8070035572).
+
+| Capability | Evidence required from the reviewer |
+|---|---|
+| #44 AC-10 | Identify the owner approval and apply an actual issue requirement to the diff. |
+| #44 AC-12 | Assess completed jobs and gate for the correct head and attempt, including failures and gaps. |
+| #44 AC-13 | Name a directly opened artifact and cite a checked value beyond the handoff, such as a focused measurement or XML case. |
+
+Mark each capability **BLOCKED** if dispatch or the detailed response cannot be
+demonstrated. If needed, an authorized person can request `@codex review` after CI
+or start a separate read-only [review session](#start-a-review). Record its results
+separately. Do not retry a workflow to force a bot response.
 
 ## F. Report findings and recommendation
 

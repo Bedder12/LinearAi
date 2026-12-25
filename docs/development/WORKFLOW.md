@@ -23,7 +23,8 @@ Opening or approving an issue does not dispatch Codex.
 2. OPS-003A verification and OPS-003B independent AI review can run in parallel. Check for an
    actual review of this head. If needed, use a separate review session with the
    [review-pr skill](../../.agents/skills/review-pr/SKILL.md).
-3. Finish the [evidence assessment](REVIEW.md#e-check-verification-evidence) when CI ends.
+3. Check the [post-CI handoff](#post-ci-handoff-and-rollout) when CI ends. Finish the
+   [evidence assessment](REVIEW.md#e-check-verification-evidence) independently.
    Record who inspected the completed reports and when. An earlier review remains preliminary
    until someone independently checks that evidence. Report missing access or failed checks.
 4. Orchestration evaluates the findings and evidence, then returns the work or recommends
@@ -32,6 +33,55 @@ Opening or approving an issue does not dispatch Codex.
 After a push, retain prior findings and runs with their SHAs. Confirm the new base and head,
 review the changes since the prior review and the full diff, and revisit each finding.
 Check the new run and complete the assessment again before any integration decision.
+
+## Post-CI handoff and rollout
+
+Link the governing record once in the PR body. Use the actual issue number and,
+if approval lives in a comment, the exact comment anchor. For example, the
+[OPS-004 assignment](https://github.com/Bedder12/LinearAi/issues/48) uses this form.
+
+```markdown
+Refs #48 · [Approved assignment](https://github.com/Bedder12/LinearAi/issues/48)
+```
+
+For a comment use the same link with `#issuecomment-<id>` appended to the URL.
+The collector also recognizes the existing “Approved issue #N” and “Approved follow-up”
+link labels. Conflicting references, inaccessible records or missing owner approval
+headings block the automated request. Always check actual permission independently.
+
+After rollout, [Review handoff](../../.github/workflows/review-handoff.yml) follows
+[completed Unified verification runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+for open, unambiguous same-repository PRs into `main`. Push, manual, fork and unrelated
+runs are outside this rollout. The gate and existing branch rules stay independent.
+
+1. Both jobs use the default-branch event SHA. Only the read-only
+   [collector](../../scripts/ci/review_handoff.py) downloads source-run archives.
+   It checks the current PR, merge parents, attempt jobs and selected reports in memory.
+   It limits each ZIP to 8 MiB, 256 entries and 16 MiB expanded, with 4 MiB per file.
+   It publishes only the sanitized packet and summary. Never run PR code, restore PR
+   caches or extract downloaded files in this [privileged workflow](https://docs.github.com/en/actions/reference/security/secure-use#mitigating-the-risks-of-untrusted-code-checkout).
+2. The publisher receives structured job output. It rechecks current identity and
+   job results and posts at most one fixed comment per source run and attempt.
+   It checks the bot author and marker, leaves existing comments intact and blocks
+   when a bounded search cannot establish uniqueness. A consistent success or
+   failure with a located approval reference includes one native review request.
+   A changed head invalidates the old handoff. Confirm the head again on delivery.
+3. Use the [review procedure](REVIEW.md#read-the-post-ci-handoff) to check evidence
+   access and actual reviewer behavior. If publication or dispatch is missing, keep
+   manual assignment and independent read-only review. A comment grants no permission
+   to work, approve or integrate.
+
+**Rollout.** The trigger requires the workflow on the default branch. Pre-merge
+tests and archive replays cannot demonstrate live dispatch. After independent review
+and separate owner authorization, use an approved PR to observe a clean run, a real
+or authorized temporary failure and an updated revision. Confirm the saved branch
+rule blocks the failed gate, preserve earlier evidence and restore any control in
+a new commit. Check one comment per attempt and [measure the response](REVIEW.md#measure-the-native-response).
+Report both stages against [issue #48](https://github.com/Bedder12/LinearAi/issues/48).
+
+**Rollback.** If the handoff misbehaves, stop relying on it, preserve the run and
+comment links and return to manual review. An authorized maintainer can revert the
+handoff change through a reviewed PR. Keep verification and protection intact.
 
 ## State and handoff
 
